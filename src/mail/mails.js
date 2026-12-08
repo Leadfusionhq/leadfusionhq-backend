@@ -171,6 +171,30 @@ const sendAccountCreationEmailWithVerification = async ({ to, name, token, passw
   });
 };
 
+const sendUserInviteEmail = async ({ to, name, inviteUrl, invitedByName, expiresAt }) => {
+  const expires = expiresAt
+    ? new Date(expiresAt).toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'America/New_York' })
+    : '';
+  const html = createEmailTemplate({
+    title: "You're invited to Lead Fusion",
+    greeting: `Hi ${name},`,
+    mainText: (invitedByName ? `${invitedByName} has invited you` : "You've been invited") +
+      ' to join Lead Fusion. Click the button below to set your password and finish setting up your account.',
+    buttonText: 'Accept Invite',
+    buttonUrl: inviteUrl,
+    fallbackUrl: inviteUrl,
+    warningText: expires ? `This invite link expires on ${expires}.` : 'This invite link expires in 7 days.',
+    footerText: 'If you were not expecting this invite, you can ignore this email.'
+  });
+
+  return resend.emails.send({
+    from: FROM_EMAIL,
+    to,
+    subject: "You're invited to join Lead Fusion",
+    html,
+  });
+};
+
 const sendPasswordResetEmail = async ({ to, name, resetUrl }) => {
   const html = createEmailTemplate({
     title: 'Password Reset',
@@ -2782,6 +2806,7 @@ module.exports = {
   sendVerificationEmail,
   sendEmailToUserWithOTP,
   sendAccountCreationEmailWithVerification,
+  sendUserInviteEmail,
   sendPasswordResetEmail,
   sendWelcomeEmail,
   sendNotificationEmail,
