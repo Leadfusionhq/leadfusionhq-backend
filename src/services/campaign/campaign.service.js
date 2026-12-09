@@ -369,7 +369,7 @@ const getCampaignsByUserId = async (page = 1, limit = 10, user_id, search = "") 
   try {
     const skip = (page - 1) * limit;
 
-    const filter = { user_id };
+    const filter = { user_id, isArchived: { $ne: true } };
 
     if (search) {
       const regex = new RegExp(search, "i");
@@ -418,6 +418,7 @@ const getCampaigns = async (page = 1, limit = 10, filters = {}, search = "") => 
     const skip = (page - 1) * limit;
 
     const query = {
+      isArchived: { $ne: true },
       ...(filters.user_id && { user_id: filters.user_id }),
       ...(filters.status && { status: filters.status }),
       ...(filters.lead_type && { lead_type: filters.lead_type }),
@@ -537,7 +538,7 @@ const searchCampaigns = async (page = 1, limit = 10, userId, role, searchQuery =
   try {
     const skip = (page - 1) * limit;
 
-    let query = {};
+    let query = { isArchived: { $ne: true } };
 
     if (role !== CONSTANT_ENUM.USER_ROLE.ADMIN) {
       query.user_id = userId;
