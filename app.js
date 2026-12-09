@@ -40,6 +40,7 @@ const n8nRoutes = require('./src/routes/n8n/n8n.route');
 const n8nAdminRoutes = require('./src/routes/n8n/n8n-admin.route');
 const googleSheetsRoutes = require('./src/routes/google-sheets/google-sheets.routes');
 const inviteRoutes = require('./src/routes/invite/invite.routes');
+const archiveRoutes = require('./src/routes/archive/archive.routes');
 
 
 app.use(cors());
@@ -73,6 +74,8 @@ app.use("/uploads", express.static(path.join(__dirname, "public/uploads")));
 app.use(`/${config.server.route}/auth`, authRoutes);
 app.use(`/${config.server.route}/users`, userRoutes);
 app.use(`/${config.server.route}/invites`, inviteRoutes);
+app.use(`/${config.server.route}/archive`, archiveRoutes);
+require('./src/jobs/autoArchive')(); // nightly; off unless AUTO_ARCHIVE_ENABLED=true
 app.use(`/${config.server.route}/admins`, adminRoutes);
 app.use(`/${config.server.route}/campaigns`, campaignRoutes);
 app.use(`/${config.server.route}/n8n`, n8nRoutes);

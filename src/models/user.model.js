@@ -65,6 +65,12 @@ const baseUserSchema = new mongoose.Schema({
     type: Boolean,
     default: true,
   },
+  // Auto-archive (see services/archive.service.js)
+  isArchived: { type: Boolean, default: false, index: true },
+  archivedAt: { type: Date, default: null },
+  archivedBy: { type: String, default: null },
+  archivePrevIsActive: { type: Boolean, default: null },
+  archiveRestoredAt: { type: Date, default: null },
   rememberMe: {
     type: Boolean,
     default: true,

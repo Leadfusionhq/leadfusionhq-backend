@@ -174,6 +174,13 @@ const campaignSchema = new mongoose.Schema({
     default: null
   },
 
+  // Auto-archive (see services/archive.service.js)
+  isArchived: { type: Boolean, default: false, index: true },
+  archivedAt: { type: Date, default: null },
+  archivedBy: { type: String, default: null },
+  archivePrevStatus: { type: String, default: null },
+  archiveRestoredAt: { type: Date, default: null },
+
   createdAt: { 
     type: Date, 
     default: Date.now,

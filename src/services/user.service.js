@@ -135,6 +135,7 @@ const getAllUsersService = async (page, limit, filter = {}, search = "") => {
   const query = {
     ...filter,
     role: CONSTANT_ENUM.USER_ROLE.USER,
+    isArchived: { $ne: true }, // archived users live under Admin > Archived
   };
 
   if (search) {
