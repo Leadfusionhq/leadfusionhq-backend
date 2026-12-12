@@ -9,7 +9,7 @@ const mongoose = require('mongoose');
 const { User } = require('../../models/user.model.js');
 const MAIL_HANDLER = require('../../mail/mails');
 const { sendToN8nWebhook, sendLowBalanceAlert } = require('../../services/n8n/webhookService.js');
-const { leadLogger , logger } = require('../../utils/logger');
+const { leadLogger , logger, billingLogger } = require('../../utils/logger');
 // services/lead.service.js
 
 // New code start
@@ -1082,6 +1082,10 @@ const deleteLead = async (leadId, userId, role) => {
 const processN8nLead = async (leadData) => {
   const session = await mongoose.startSession();
   session.startTransaction();
+  // Set once the lead is saved. After that point nothing may roll back or fail the request:
+  // the lead exists, so n8n must get a success and the error is only logged.
+  let committed = false;
+  let savedLead = null;
 
   try {
     const campaign = await Campaign.findOne({
@@ -1184,6 +1188,7 @@ const processN8nLead = async (leadData) => {
 
     const newLead = await Lead.create([preparedLead], { session });
     const createdLead = newLead[0];
+    savedLead = createdLead;
 
     console.log('Lead created:', {
       lead_id: createdLead.lead_id,
@@ -1194,6 +1199,7 @@ const processN8nLead = async (leadData) => {
 
     await session.commitTransaction();
     session.endSession();
+    committed = true;
 
     // ── Google Sheets: append lead (fire-and-forget) ──
     setImmediate(() => {
@@ -1232,7 +1238,12 @@ const processN8nLead = async (leadData) => {
     return populatedLead;
 
   } catch (error) {
-    await session.abortTransaction();
+    if (committed) {
+      console.error('❌ processN8nLead: lead saved but a later step failed:', error && error.stack || error);
+      leadLogger.error('processN8nLead post-save step failed', error, { lead_id: savedLead && savedLead.lead_id });
+      return savedLead;
+    }
+    try { if (session.inTransaction()) await session.abortTransaction(); } catch (abortErr) { console.error('abortTransaction failed:', abortErr.message); }
     session.endSession();
     throw error;
   }
