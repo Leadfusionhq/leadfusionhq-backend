@@ -1868,6 +1868,17 @@ const addBalanceByAdmin = async (userId, amount, adminId) => {
 
   billingLogger.info('Balance updated successfully', { userId, amount, oldBalance, newBalance: user.balance });
 
+  // Charge any unpaid leads from the new balance, same as a customer top-up does.
+  try {
+    const { processPendingLeadsForUser } = require('../../services/n8n/webhookService.js');
+    const pendingResult = await processPendingLeadsForUser(userId);
+    billingLogger.info('Pending leads processed after admin add balance', { userId, ...pendingResult });
+    const refreshed = await User.findById(userId);
+    if (refreshed) user.balance = refreshed.balance;
+  } catch (pendingErr) {
+    billingLogger.error('Pending lead processing after admin add balance failed', pendingErr, { userId });
+  }
+
   try {
     const transaction = new Transaction({
       userId,
