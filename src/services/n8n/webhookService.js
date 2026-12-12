@@ -597,8 +597,8 @@ const processPendingLeadsForUser = async (userId) => {
         await lead.save({ session });
 
         // ✅ Update pending_payment
-        user.pending_payment.amount -= leadCost;
-        user.pending_payment.count -= 1;
+        user.pending_payment.amount = Math.max(0, (user.pending_payment?.amount || 0) - leadCost);
+        user.pending_payment.count = Math.max(0, (user.pending_payment?.count || 0) - 1);
         await user.save({ session });
 
         await session.commitTransaction();
@@ -980,8 +980,8 @@ const processSingleLeadPayment = async (userId, leadId) => {
     await lead.save({ session });
 
     // UPDATE USER PENDING PAYMENTS
-    user.pending_payment.amount -= leadCost;
-    user.pending_payment.count -= 1;
+    user.pending_payment.amount = Math.max(0, (user.pending_payment?.amount || 0) - leadCost);
+    user.pending_payment.count = Math.max(0, (user.pending_payment?.count || 0) - 1);
     await user.save({ session });
 
     await session.commitTransaction();
