@@ -12,6 +12,7 @@ const { campaignLogger } = require('../../utils/logger');
 const MAIL_HANDLER = require('../../mail/mails');
 const SmsServices = require('../sms/sms.service');
 const { leadLogger } = require('../../utils/logger');
+const { ensureFilterSetId } = require('./filterSetId.service');
 
 
 const createCampaign = async (data) => {
@@ -27,8 +28,8 @@ const createCampaign = async (data) => {
       .populate('user_id', 'name email integrations.boberdoo.external_id phoneNumber')
       .lean();
 
-    // Boberdoo sync now returns the updated campaign object
-    campaign = await _syncCampaignToBoberdoo(campaign);
+    // Boberdoo is gone: Lead Fusion assigns the filter set ID itself (Dec 19 2026)
+    campaign = await _assignFilterSetId(campaign);
 
     // Post-creation tasks (Background - do not await)
     _handlePostCampaignCreationTasks(campaign).catch(err => {
@@ -61,6 +62,28 @@ const _validateCampaignGeography = (data) => {
 };
 
 
+/**
+ * Gives the campaign a filter set ID if it has none, and returns the campaign
+ * re-read with the same populated fields the create/update paths used before.
+ * A failure is logged and the campaign is returned as it was - it never stops
+ * a campaign from being saved.
+ */
+const _assignFilterSetId = async (campaign) => {
+  try {
+    if (campaign.boberdoo_filter_set_id) return campaign;
+    const filterSetId = await ensureFilterSetId(campaign._id);
+    campaignLogger.info('Filter set ID assigned', { campaign_id: campaign.campaign_id, filter_set_id: filterSetId });
+    return await Campaign.findById(campaign._id)
+      .populate('geography.state', 'name abbreviation')
+      .populate('user_id', 'name email firstName lastName fullName phoneNumber integrations.boberdoo.external_id')
+      .lean();
+  } catch (err) {
+    campaignLogger.error('Could not assign filter set ID', err, { campaign_id: campaign.campaign_id });
+    return campaign;
+  }
+};
+
+// Old Boberdoo sync, kept for reference; no longer called (Dec 19 2026).
 const _syncCampaignToBoberdoo = async (campaign) => {
   const partnerId = campaign.user_id?.integrations?.boberdoo?.external_id;
   const campaign_id = campaign.campaign_id;
@@ -232,8 +255,9 @@ const updateCampaign = async (campaignId, userId, role, updateData) => {
     }
     campaignLogger.info('Campaign updated in DB', { campaign_id: campaignId, user_id: userId });
 
-    // 2. Process Boberdoo sync (returns updated record)
-    updatedCampaign = await _syncCampaignUpdateToBoberdoo(updatedCampaign, userId);
+    // 2. Boberdoo is gone: make sure the campaign has a filter set ID (older
+    //    campaigns made after Boberdoo was removed get one here) (Dec 19 2026)
+    updatedCampaign = await _assignFilterSetId(updatedCampaign);
 
     // 3. Fix: Final enrichment handles PARTIAL coverage details (must happen after last DB update)
     updatedCampaign = await _enrichCampaignDetails(updatedCampaign);
