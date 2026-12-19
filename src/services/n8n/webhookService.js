@@ -10,9 +10,9 @@ const Lead = require('../../models/lead.model');
 const Transaction = require('../../models/transaction.model');
 
 // Create, Update, and Delete Webhook URLs
-const WEBHOOK_CREATE_URL = 'https://n8n.srv997679.hstgr.cloud/webhook/ffe20f26-ebb5-42fa-8e2d-8867957396b2';
-const WEBHOOK_UPDATE_URL = 'https://n8n.srv997679.hstgr.cloud/webhook/update';
-const WEBHOOK_DELETE_URL = 'https://n8n.srv997679.hstgr.cloud/webhook/delete';
+const WEBHOOK_CREATE_URL = 'https://n8n.srv941501.hstgr.cloud/webhook/ffe20f26-ebb5-42fa-8e2d-8867957396b2';
+const WEBHOOK_UPDATE_URL = 'https://n8n.srv941501.hstgr.cloud/webhook/update';
+const WEBHOOK_DELETE_URL = 'https://n8n.srv941501.hstgr.cloud/webhook/delete';
 const { billingLogger } = require('../../utils/logger');
 const MAIL_HANDLER = require('../../mail/mails');
 const sendToN8nWebhook = async (campaignData) => {
@@ -140,7 +140,7 @@ const sendToN8nWebhook = async (campaignData) => {
 
 const sendLowBalanceAlert = async ({ campaign_name, filter_set_id, partner_id, email, user_id, campaign_id }) => {
   try {
-    const LOW_BALANCE_API = "https://n8n.srv997679.hstgr.cloud/webhook/low_balance";
+    const LOW_BALANCE_API = "https://n8n.srv941501.hstgr.cloud/webhook/low_balance";
 
 
     const payload = {
@@ -258,7 +258,7 @@ const sendBalanceTopUpAlert = async ({ partner_id, email, amount, user_id }) => 
       };
     }
 
-    const BALANCE_TOP_UP_API = "https://n8n.srv997679.hstgr.cloud/webhook/balance_toped_up";
+    const BALANCE_TOP_UP_API = "https://n8n.srv941501.hstgr.cloud/webhook/balance_toped_up";
 
     // ✅ BUILD PAYLOAD
     const payload = {
@@ -314,7 +314,7 @@ const sendBalanceTopUpAlert = async ({ partner_id, email, amount, user_id }) => 
 
 const sendBalanceTopUpAlertByAdmin = async ({ partner_id, email, amount, user_id }) => {
   try {
-    const BALANCE_TOP_UP_API = "https://n8n.srv997679.hstgr.cloud/webhook/balance_toped_up";
+    const BALANCE_TOP_UP_API = "https://n8n.srv941501.hstgr.cloud/webhook/balance_toped_up";
 
     // ✅ Get pending leads count
     let pendingLeadsCount = 0;
