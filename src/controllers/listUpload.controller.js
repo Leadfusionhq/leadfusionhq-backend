@@ -126,6 +126,58 @@ const preview = wrapAsync(async (req, res) => {
   send(res, { counts, samples: await samples(uploadId, by), map, filter });
 });
 
+// Big files go in pieces of row numbers (from..to), in order, so no single call runs long.
+const rowRange = (body) => {
+  const from = Number(body?.from), to = Number(body?.to);
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from || to - from > 50000) throw new ErrorHandler(400, 'Bad row range');
+  return { from, to };
+};
+
+const previewBatch = wrapAsync(async (req, res) => {
+  const by = who(req);
+  const uploadId = id(req.params.id);
+  const { from, to } = rowRange(req.body);
+  const counts = await lfdb.rpc('upload_preview_batch', { p_upload: uploadId, p_map: cleanMap(req.body?.map), p_filter: cleanFilter(req.body?.filter), p_from: from, p_to: to }, by);
+  send(res, { counts });
+});
+
+const previewFinish = wrapAsync(async (req, res) => {
+  const by = who(req);
+  const uploadId = id(req.params.id);
+  const map = cleanMap(req.body?.map);
+  const filter = cleanFilter(req.body?.filter);
+  const totals = await lfdb.rpc('upload_preview_finish', { p_upload: uploadId, p_map: map, p_filter: filter }, by);
+  send(res, { totals, samples: await samples(uploadId, by), map, filter });
+});
+
+const commitBatch = wrapAsync(async (req, res) => {
+  const by = who(req);
+  const uploadId = id(req.params.id);
+  const { from, to } = rowRange(req.body);
+  const r = await lfdb.rpc('upload_commit_batch', { p_upload: uploadId, p_by: by, p_from: from, p_to: to, p_first: req.body?.first === true }, by);
+  send(res, r || {});
+});
+
+const commitFinish = wrapAsync(async (req, res) => {
+  const by = who(req);
+  const uploadId = id(req.params.id);
+  const u = await getUpload(uploadId, by);
+  const loaded = await lfdb.rpc('upload_commit_finish', { p_upload: uploadId, p_by: by }, by);
+  let formatSaved = false;
+  try {
+    const supplierId = u.lists?.supplier_id;
+    if (supplierId && u.column_map) {
+      const [f] = await lfdb.insert('supplier_formats', [{ supplier_id: supplierId, name: FORMAT_NAME, column_map: u.column_map }], by, { upsertOn: 'supplier_id,name' });
+      if (f?.id) await lfdb.update(`uploads?id=eq.${uploadId}`, { supplier_format_id: f.id }, by);
+      formatSaved = true;
+    }
+  } catch (e) {
+    console.error('[list-upload] saving supplier format failed', e.message);
+  }
+  const [after] = await lfdb.select(`uploads?id=eq.${uploadId}&select=rows_new`, by);
+  send(res, { loaded, new: after?.rows_new ?? null, formatSaved }, `Loaded ${loaded} homeowner${loaded === 1 ? '' : 's'} into ${u.lists?.name || 'the list'}`);
+});
+
 const commit = wrapAsync(async (req, res) => {
   const by = who(req);
   const uploadId = id(req.params.id);
@@ -168,13 +220,13 @@ const logs = wrapAsync(async (req, res) => {
   const size = Math.min(100, Math.max(5, Number(req.query.limit) || 25));
   const statuses = req.query.all === '1' ? 'live,pulled,replaced,preview,cancelled' : 'live,pulled,replaced';
   const q = `uploads?status=in.(${statuses})&order=id.desc&limit=${size}&offset=${(page - 1) * size}`
-    + '&select=id,name,file_name,received_at,uploaded_by,rows_in,rows_loaded,rows_fixed,rows_rejected,status,notes,lists(id,name,data_type,suppliers(name))';
+    + '&select=id,name,file_name,received_at,uploaded_by,rows_in,rows_loaded,rows_fixed,rows_rejected,rows_new,rows_duplicate,rows_filtered,status,notes,lists(id,name,data_type,suppliers(name))';
   const [uploads, total] = await Promise.all([lfdb.select(q, by), lfdb.count(`uploads?status=in.(${statuses})&select=id`, by)]);
   const rows = await Promise.all(uploads.map(async (u) => {
     const [duplicate, filtered, fresh] = await Promise.all([
-      lfdb.count(`upload_rows?upload_id=eq.${u.id}&result=eq.duplicate&select=id`, by),
-      lfdb.count(`upload_rows?upload_id=eq.${u.id}&result=eq.filtered&select=id`, by),
-      u.status === 'preview' || u.status === 'cancelled' ? null : newCount(u, by),
+      u.rows_duplicate ?? lfdb.count(`upload_rows?upload_id=eq.${u.id}&result=eq.duplicate&select=id`, by),
+      u.rows_filtered ?? lfdb.count(`upload_rows?upload_id=eq.${u.id}&result=eq.filtered&select=id`, by),
+      u.status === 'preview' || u.status === 'cancelled' ? null : (u.rows_new ?? newCount(u, by)),
     ]);
     return {
       id: u.id, name: u.name, file_name: u.file_name, received_at: u.received_at, uploaded_by: u.uploaded_by, status: u.status, notes: u.notes,
@@ -219,4 +271,4 @@ const pull = wrapAsync(async (req, res) => {
   send(res, { stopped }, `File pulled. ${stopped} homeowner${stopped === 1 ? '' : 's'} not texted yet were stopped.`);
 });
 
-module.exports = { options, createSupplier, createList, createUpload, addRows, preview, commit, cancel, logs, rejects, pull };
+module.exports = { options, createSupplier, createList, createUpload, addRows, preview, previewBatch, previewFinish, commit, commitBatch, commitFinish, cancel, logs, rejects, pull };
