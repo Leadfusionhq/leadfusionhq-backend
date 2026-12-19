@@ -44,6 +44,8 @@ const archiveRoutes = require('./src/routes/archive/archive.routes');
 
 
 app.use(cors());
+// Texting-list upload (new Lead Fusion database). Before bodyParser: it parses its own larger row chunks.
+app.use(`/${config.server.route}/list-upload`, require('./src/routes/list-upload.routes'));
 app.use(bodyParser.json());
 
 app.get('/', (req, res) => {
