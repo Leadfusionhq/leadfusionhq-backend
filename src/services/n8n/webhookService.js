@@ -101,6 +101,8 @@ const sendToN8nWebhook = async (campaignData) => {
       client_name: userName,
       partner_id: partnerId,
       boberdoo_filter_set_id: campaignData.boberdoo_filter_set_id || null,
+      // Same value under its plain name; Lead Fusion assigns it now (Dec 19 2026)
+      filter_set_id: campaignData.boberdoo_filter_set_id || null,
       timezone: campaignData.delivery?.schedule?.timezone || 'America/New_York',
       submitted_at: new Date().toISOString(),
 
