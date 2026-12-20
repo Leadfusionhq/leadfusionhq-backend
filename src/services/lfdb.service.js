@@ -51,6 +51,7 @@ const lfdb = {
     return (await request('POST', path, { by, body: rows, prefer: prefer.join(',') })).data;
   },
   update: async (path, patch, by) => (await request('PATCH', path, { by, body: patch, prefer: 'return=representation' })).data,
+  remove: async (path, by) => (await request('DELETE', path, { by, prefer: 'return=representation' })).data,
   rpc: async (fn, args, by) => (await request('POST', `rpc/${fn}`, { by, body: args })).data,
 };
 
