@@ -126,6 +126,10 @@ const updateMyProfile = {
       'string.base': 'Company name must be a string',
     }),
 
+    textingCompanyMode: Joi.string().valid('generic', 'custom').optional().messages({
+      'any.only': 'Company for texts must be Generic or Custom',
+    }),
+
     // Address object validation - accepts both string and object for state
     address: Joi.object({
       full_address: Joi.string().optional(),

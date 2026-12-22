@@ -9,6 +9,23 @@ const CONSTANT_ENUM = require('../helper/constant-enums.js');
 router.use(express.json({ limit: '2mb' }));
 router.use(checkAuth, authorizedRoles([CONSTANT_ENUM.USER_ROLE.ADMIN, CONSTANT_ENUM.USER_ROLE.SUPER_ADMIN]));
 
+// Campaign Control
+const CC = require('../controllers/campaignControl.controller');
+router.get('/cc/overview', CC.overview);
+router.get('/cc/appointments', CC.appointmentsToday);
+router.get('/cc/sendivo-numbers', CC.sendivoNumbers);
+router.get('/cc/campaign/:code', CC.detail);
+router.patch('/cc/campaign/:code', CC.saveSetup);
+router.post('/cc/campaign/:code/onoff', CC.setOnOff);
+router.post('/cc/campaign/:code/generic-name', CC.approveGeneric);
+router.post('/cc/campaign/:code/lists', CC.setList);
+router.put('/cc/campaign/:code/booking', CC.saveBooking);
+router.get('/cc/campaign/:code/test', CC.testView);
+router.post('/cc/campaign/:code/test/:action', CC.testAction);
+router.get('/cc/campaign/:code/conversations', CC.conversations);
+router.get('/cc/thread/:enrollment', CC.thread);
+router.get('/cc/campaign/:code/activity', CC.activity);
+router.get('/cc/campaign/:code/history', CC.history);
 router.get('/homeowners/search', C.searchHomeowners);
 router.get('/homeowners/:id/detail', C.homeownerDetail);
 router.get('/lists/totals', C.listTotals);
