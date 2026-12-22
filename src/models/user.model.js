@@ -131,6 +131,8 @@ const baseUserSchema = new mongoose.Schema({
     }
   },
   companyName: { type: String, trim: true },
+  // Company name the texting AI uses for this buyer's campaigns: 'generic' (a made-up name) or 'custom' (companyName). Never a website, phone, address or licence.
+  textingCompanyMode: { type: String, enum: ['generic', 'custom', null], default: null },
   integrations: {
     boberdoo: {
       external_id: { type: String, index: true, sparse: true, default: null },
