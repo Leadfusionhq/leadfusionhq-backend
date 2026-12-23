@@ -19,6 +19,10 @@ const createCampaign = async (data) => {
   try {
     _validateCampaignGeography(data);
 
+    if (data.delivery && data.delivery.crm) {
+      data.delivery.crm = require('../crmWebhook/crmWebhook.service').prepareCrmUpdate(data.delivery.crm, {}, data.__isAdmin === true);
+    }
+    delete data.__isAdmin;
     const newCampaign = await Campaign.create(data);
     campaignLogger.info(`Campaign created in DB`, { user_id: data.user_id, campaign_id: newCampaign.campaign_id });
 
@@ -244,6 +248,12 @@ const updateCampaign = async (campaignId, userId, role, updateData) => {
       throw new ErrorHandler(404, 'Campaign not found or access denied');
     }
     oldCampaign = await _enrichCampaignDetails(oldCampaign);
+
+    // CRM webhook: keep saved secrets when the page sends back the masked value (Dec 23 2026)
+    if (updateData.delivery && updateData.delivery.crm) {
+      updateData.delivery.crm = require('../crmWebhook/crmWebhook.service').prepareCrmUpdate(
+        updateData.delivery.crm, oldCampaign.delivery && oldCampaign.delivery.crm, role === CONSTANT_ENUM.USER_ROLE.ADMIN);
+    }
 
     let updatedCampaign = await Campaign.findOneAndUpdate(filter, updateData, { new: true, runValidators: true })
       .populate('user_id', 'integrations.boberdoo.external_id name email firstName lastName fullName')
