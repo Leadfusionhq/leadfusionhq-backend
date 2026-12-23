@@ -91,10 +91,22 @@ const createCampaign = {
       }),
       crm: Joi.when('method', {
         is: Joi.array().has('crm'),
-        then: Joi.object({ 
-          instructions: Joi.string().required() 
+        then: Joi.object({
+          instructions: Joi.string().allow('').optional(),
+          webhook_url: Joi.string().uri({ scheme: ['https'] }).required().messages({
+            'string.uriCustomScheme': 'Webhook URL must start with https://',
+            'any.required': 'Webhook URL is required for CRM delivery',
+            'string.empty': 'Webhook URL is required for CRM delivery',
+          }),
+          status: Joi.string().valid('inactive', 'active').default('inactive'),
+          auth_header_name: Joi.string().pattern(/^[A-Za-z0-9-]{1,64}$/).allow('').optional()
+            .messages({ 'string.pattern.base': 'Header name can only have letters, numbers and dashes' }),
+          auth_header_value: Joi.string().max(500).allow('').optional(),
+          signing_secret: Joi.string().max(200).allow('').optional(),
+          internal: Joi.boolean().optional(),
+          activated_at: Joi.any().strip(),
         }).required(),
-        otherwise: Joi.optional()
+        otherwise: Joi.object().unknown(true).optional()
       }),
       schedule: Joi.object({
         // ✅ NEW: Single time range

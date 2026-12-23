@@ -190,6 +190,11 @@ const leadSchema = new mongoose.Schema({
     min: 0
   },
 
+  // Sent by n8n with booked appointments, passed on in the CRM webhook (Dec 23 2026)
+  product: { type: String, trim: true },
+  appointment: { type: mongoose.Schema.Types.Mixed, default: undefined },
+  extras: { type: mongoose.Schema.Types.Mixed, default: undefined },
+
   // Additional Information
   note: {
     type: String,

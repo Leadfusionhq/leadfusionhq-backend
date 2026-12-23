@@ -290,6 +290,23 @@ const postLead = {
         gender: Joi.string().valid('M', 'F', 'Male', 'Female', 'Other').allow('').optional(),
         note: Joi.string().max(1000).allow('').optional(),
         
+        // Passed on to the buyer's CRM webhook (Dec 23 2026)
+        product: Joi.string().max(50).allow('', null).optional(),
+        appointment: Joi.object({
+            starts_at: Joi.string().allow('', null).optional(),
+            ends_at: Joi.string().allow('', null).optional(),
+            timezone: Joi.string().allow('', null).optional(),
+            type: Joi.string().allow('', null).optional(),
+            set_by: Joi.string().allow('', null).optional(),
+            set_by_role: Joi.string().allow('', null).optional(),
+            originally_set_by: Joi.string().allow('', null).optional(),
+            booking_id: Joi.alternatives(Joi.string(), Joi.number()).allow('', null).optional(),
+            calendar_event_id: Joi.string().allow('', null).optional(),
+        }).unknown(false).allow(null).optional(),
+        extras: Joi.object({
+            close_lead_id: Joi.string().allow('', null).optional(),
+        }).unknown(false).allow(null).optional(),
+
         // Boberdoo / n8n metadata
         external_lead_id: Joi.string().max(100).optional(),
         source_info: Joi.string().max(200).optional(),

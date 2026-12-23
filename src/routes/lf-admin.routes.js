@@ -26,6 +26,10 @@ router.get('/cc/campaign/:code/conversations', CC.conversations);
 router.get('/cc/thread/:enrollment', CC.thread);
 router.get('/cc/campaign/:code/activity', CC.activity);
 router.get('/cc/campaign/:code/history', CC.history);
+// CRM webhook deliveries across all buyers (Dec 23 2026)
+const CRM = require('../controllers/crmDeliveries.controller');
+router.get('/crm/deliveries', CRM.list);
+router.post('/crm/deliveries/:id/resend', CRM.resend);
 router.get('/homeowners/search', C.searchHomeowners);
 router.get('/homeowners/:id/detail', C.homeownerDetail);
 router.get('/lists/totals', C.listTotals);
