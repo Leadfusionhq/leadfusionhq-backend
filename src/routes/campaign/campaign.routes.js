@@ -27,6 +27,10 @@ campaignRouter.use(
 );
 
 
+// CRM webhook: test (works before saving) and the campaign's last 20 deliveries (Dec 23 2026)
+campaignRouter.post('/crm-webhook/test', campaignController.testCrmWebhook);
+campaignRouter.get('/:campaignId/crm-webhook/deliveries', campaignController.crmDeliveries);
+
 campaignRouter.get(API.GET_ALL_CAMPAIGNS, campaignController.getCampaigns);
 
 
