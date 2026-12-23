@@ -10,9 +10,18 @@ const Lead = require('../../models/lead.model');
 const Transaction = require('../../models/transaction.model');
 
 // Create, Update, and Delete Webhook URLs
-const WEBHOOK_CREATE_URL = 'https://n8n.srv941501.hstgr.cloud/webhook/ffe20f26-ebb5-42fa-8e2d-8867957396b2';
-const WEBHOOK_UPDATE_URL = 'https://n8n.srv941501.hstgr.cloud/webhook/update';
-const WEBHOOK_DELETE_URL = 'https://n8n.srv941501.hstgr.cloud/webhook/delete';
+// n8n webhook URLs: set in .env to point at the new n8n; the old srv941501 URLs are the fallback (Dec 23 2026)
+const WEBHOOK_CREATE_URL = process.env.N8N_CAMPAIGN_CREATE_URL || 'https://n8n.srv941501.hstgr.cloud/webhook/ffe20f26-ebb5-42fa-8e2d-8867957396b2';
+const WEBHOOK_UPDATE_URL = process.env.N8N_CAMPAIGN_UPDATE_URL || 'https://n8n.srv941501.hstgr.cloud/webhook/update';
+const WEBHOOK_DELETE_URL = process.env.N8N_CAMPAIGN_DELETE_URL || 'https://n8n.srv941501.hstgr.cloud/webhook/delete';
+const LOW_BALANCE_URL = process.env.N8N_LOW_BALANCE_URL || 'https://n8n.srv941501.hstgr.cloud/webhook/low_balance';
+const BALANCE_TOP_UP_URL = process.env.N8N_BALANCE_TOP_UP_URL || 'https://n8n.srv941501.hstgr.cloud/webhook/balance_toped_up';
+// Shared secret: sent as x-lf-webhook-secret on every call to n8n when N8N_WEBHOOK_SECRET is set
+const n8nHeaders = () => {
+  const h = { 'Content-Type': 'application/json', Accept: 'application/json' };
+  if (process.env.N8N_WEBHOOK_SECRET) h['x-lf-webhook-secret'] = process.env.N8N_WEBHOOK_SECRET;
+  return h;
+};
 const { billingLogger } = require('../../utils/logger');
 const MAIL_HANDLER = require('../../mail/mails');
 const sendToN8nWebhook = async (campaignData) => {
@@ -125,10 +134,7 @@ const sendToN8nWebhook = async (campaignData) => {
 
     // ✅ Send request
     const resp = await axios.post(webhookUrl, payload, {
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
+      headers: n8nHeaders(),
       timeout: 10000,
     });
 
@@ -142,7 +148,7 @@ const sendToN8nWebhook = async (campaignData) => {
 
 const sendLowBalanceAlert = async ({ campaign_name, filter_set_id, partner_id, email, user_id, campaign_id }) => {
   try {
-    const LOW_BALANCE_API = "https://n8n.srv941501.hstgr.cloud/webhook/low_balance";
+    const LOW_BALANCE_API = LOW_BALANCE_URL;
 
 
     const payload = {
@@ -156,10 +162,7 @@ const sendLowBalanceAlert = async ({ campaign_name, filter_set_id, partner_id, e
     console.log("📤 Sending LOW BALANCE alert:", payload);
 
     const resp = await axios.post(LOW_BALANCE_API, payload, {
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
+      headers: n8nHeaders(),
       timeout: 10000,
     });
     console.log("✅ Low Balance API Response:", resp.status);
@@ -260,7 +263,7 @@ const sendBalanceTopUpAlert = async ({ partner_id, email, amount, user_id }) => 
       };
     }
 
-    const BALANCE_TOP_UP_API = "https://n8n.srv941501.hstgr.cloud/webhook/balance_toped_up";
+    const BALANCE_TOP_UP_API = BALANCE_TOP_UP_URL;
 
     // ✅ BUILD PAYLOAD
     const payload = {
@@ -282,10 +285,7 @@ const sendBalanceTopUpAlert = async ({ partner_id, email, amount, user_id }) => 
     billingLogger.info('Sending BALANCE TOP-UP alert payload:', JSON.stringify(payload, null, 2));
 
     const resp = await axios.post(BALANCE_TOP_UP_API, payload, {
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
+      headers: n8nHeaders(),
       timeout: 10000,
     });
 
@@ -316,7 +316,7 @@ const sendBalanceTopUpAlert = async ({ partner_id, email, amount, user_id }) => 
 
 const sendBalanceTopUpAlertByAdmin = async ({ partner_id, email, amount, user_id }) => {
   try {
-    const BALANCE_TOP_UP_API = "https://n8n.srv941501.hstgr.cloud/webhook/balance_toped_up";
+    const BALANCE_TOP_UP_API = BALANCE_TOP_UP_URL;
 
     // ✅ Get pending leads count
     let pendingLeadsCount = 0;
@@ -338,15 +338,19 @@ const sendBalanceTopUpAlertByAdmin = async ({ partner_id, email, amount, user_id
       description: `Trigger by admin leads are pending ${pendingLeadsCount}`,
       pending_leads_count: pendingLeadsCount
     };
+    // Same campaign list as the buyer top-up, so n8n knows what to restart (Dec 23 2026)
+    if (user_id) {
+      const u = await User.findById(user_id).select('stopped_campaigns').lean();
+      const sc = u?.stopped_campaigns || [];
+      payload.stopped_campaigns = sc.map(c => ({ campaign_name: c.campaign_name, filter_set_id: c.filter_set_id, campaign_id: c.campaign_id?.toString(), stopped_at: c.stopped_at }));
+      payload.filter_set_ids = sc.map(c => c.filter_set_id).filter(Boolean);
+    }
 
     console.log("📤 Sending ADMIN BALANCE TOP-UP alert:", JSON.stringify(payload, null, 2));
     billingLogger.info('Sending ADMIN BALANCE TOP-UP alert payload:', JSON.stringify(payload, null, 2));
 
     const resp = await axios.post(BALANCE_TOP_UP_API, payload, {
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
+      headers: n8nHeaders(),
       timeout: 10000,
     });
 
