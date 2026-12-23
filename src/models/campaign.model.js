@@ -111,6 +111,14 @@ const campaignSchema = new mongoose.Schema({
     },
     crm: {
       instructions: { type: String },
+      // CRM webhook delivery (Dec 23 2026): POST each paid lead to the buyer's URL.
+      webhook_url: { type: String, trim: true },
+      status: { type: String, enum: ['inactive', 'active'], default: 'inactive' },
+      auth_header_name: { type: String, trim: true },
+      auth_header_value: { type: String },   // secret: masked in every API response
+      signing_secret: { type: String },      // secret: HMAC-SHA256 of the raw body in X-LF-Signature
+      internal: { type: Boolean, default: false }, // admin only: also send extras (Close lead id)
+      activated_at: { type: Date },          // only leads created after this are delivered
     },
     schedule: {
       // ✅ NEW: Single time range + timezone
