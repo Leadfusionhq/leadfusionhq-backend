@@ -1169,6 +1169,9 @@ const processN8nLead = async (leadData) => {
         place_id: leadData.address.place_id
       },
       note: leadData.note,
+      product: leadData.product || undefined,
+      appointment: leadData.appointment && leadData.appointment.starts_at ? leadData.appointment : undefined,
+      extras: leadData.extras && Object.keys(leadData.extras).length ? leadData.extras : undefined,
       source: 'boberdo',
 
       status: isPaid ? 'active' : 'payment_pending',
@@ -1221,6 +1224,12 @@ const processN8nLead = async (leadData) => {
         .catch(err => console.error('❌ Failed to run Boberdoo notifications:', err));
 
       console.log('🏁 All Boberdoo post-processing tasks finished.');
+
+      // CRM webhook (Dec 23 2026): fire and forget; failures retry on their own and never touch the lead or charge
+      setImmediate(() => {
+        require('../crmWebhook/crmWebhook.service').deliverLead(createdLead._id)
+          .catch(err => leadLogger.error('CRM webhook enqueue failed', err, { lead_id: createdLead.lead_id }));
+      });
 
     } else {
       // Payment Failed Handling - also await this
