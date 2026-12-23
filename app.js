@@ -162,4 +162,6 @@ const PORT = process.env.PORT || 8080;
 // });
 server.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
+  // CRM webhook retries + catch-up for leads paid later (Dec 23 2026)
+  require('./src/services/crmWebhook/crmWebhook.service').startWorker();
 });
