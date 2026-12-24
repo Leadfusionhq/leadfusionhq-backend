@@ -25,4 +25,35 @@ async function syncBuyerCompany(user, by = 'website') {
   return { updated: rows?.length || 0 };
 }
 
-module.exports = { syncBuyerCompany };
+// Per-campaign choice (Dec 24 2026): Basic Information on each campaign. Updates the texting database row
+// whose campaign_code is the website campaign ID. Returns { updated: 0 } when that row doesn't exist yet.
+async function syncCampaignCompany(campaign, by = 'website') {
+  if (!process.env.LF_DB_SERVICE_KEY || !campaign?.campaign_id) return { skipped: true };
+  const mode = campaign.texting_company_mode;
+  if (!['generic', 'custom'].includes(mode)) return { skipped: true };
+  const patch = { company_mode: mode };
+  if (mode === 'custom') {
+    const name = String(campaign.texting_company_name || '').trim();
+    if (!name) return { skipped: true, reason: 'custom without a name' };
+    let [co] = await lfdb.select(`companies?name=eq.${enc(name)}&select=id`, by);
+    if (!co) [co] = await lfdb.insert('companies', [{ name }], by);
+    patch.company_id = co.id;
+  }
+  const rows = await lfdb.update(`campaigns?campaign_code=eq.${enc(campaign.campaign_id)}`, patch, by);
+  return { updated: rows?.length || 0 };
+}
+
+// Best effort, never throws. On a new campaign the texting row is created by Saqib's Campaign Sync,
+// so if it isn't there yet try once more a little later.
+function syncCampaignCompanySoon(campaign, by = 'website') {
+  const run = async (again) => {
+    try {
+      const r = await syncCampaignCompany(campaign, by);
+      if (r && r.updated === 0 && again) setTimeout(() => run(false), 30000);
+      else console.log('[campaign company sync]', campaign.campaign_id, JSON.stringify(r));
+    } catch (e) { console.error('[campaign company sync] failed:', campaign.campaign_id, e.message); }
+  };
+  run(true);
+}
+
+module.exports = { syncBuyerCompany, syncCampaignCompany, syncCampaignCompanySoon };
