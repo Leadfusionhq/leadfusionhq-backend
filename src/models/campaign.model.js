@@ -58,6 +58,10 @@ const campaignSchema = new mongoose.Schema({
   company_contact_email: { 
     type: String, 
   },
+  // Company name in texts to homeowners, chosen per campaign (Dec 24 2026).
+  // generic = neutral name, the buyer is not named; custom = texting_company_name only (no website, phone, address or license).
+  texting_company_mode: { type: String, enum: ['generic', 'custom', null], default: null },
+  texting_company_name: { type: String, trim: true, maxlength: 120, default: '' },
   geography: {
     state: [
       {
