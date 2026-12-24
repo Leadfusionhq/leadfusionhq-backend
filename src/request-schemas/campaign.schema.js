@@ -59,6 +59,13 @@ const createCampaign = {
     poc_phone: Joi.string().allow('').optional(),
     company_contact_phone: Joi.string().allow('').optional(),
     company_contact_email: Joi.string().allow('').optional(),
+    texting_company_mode: Joi.string().valid('generic', 'custom').allow(null, '').optional(),
+    texting_company_name: Joi.when('texting_company_mode', {
+      is: 'custom',
+      then: Joi.string().trim().min(1).max(120).required()
+        .messages({ 'any.required': 'Enter the company name to use in texts', 'string.empty': 'Enter the company name to use in texts' }),
+      otherwise: Joi.string().trim().max(120).allow('').optional(),
+    }),
 
     // ✅ Use shared geography schema
     geography: geographySchema,
