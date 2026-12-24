@@ -121,6 +121,10 @@ const sendToN8nWebhook = async (campaignData) => {
       active_days: activeDays,
       status: campaignData.status || 'active',
 
+      // Company name in texts, per campaign (Dec 24 2026): 'generic' | 'custom' | null
+      company_mode: campaignData.texting_company_mode || null,
+      company_name: campaignData.texting_company_mode === 'custom' ? (campaignData.texting_company_name || '') : '',
+
     };
 
 
