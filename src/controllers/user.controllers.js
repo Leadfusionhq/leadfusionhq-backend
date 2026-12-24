@@ -88,7 +88,7 @@ const updateMyProfile = wrapAsync(async (req, res) => {
   const updatedUser = await UserServices.updateUserProfile(userId, updateData);
 
   // Company for texts: keep the texting database's campaigns in step (best effort).
-  if (updateData.textingCompanyMode || updateData.companyName) {
+  if (updateData.textingCompanyMode) { // per-campaign choice since Dec 24 2026; account-level only if still sent
     try {
       const { syncBuyerCompany } = require('../services/lfdbCompanySync');
       console.log('[updateMyProfile] texting company sync:', await syncBuyerCompany(updatedUser, updatedUser.name || updatedUser.email));

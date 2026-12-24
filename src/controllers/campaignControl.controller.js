@@ -190,7 +190,7 @@ const detail = wrapAsync(async (req, res) => {
     .map((x) => ({ at: x.at, who: x.who, is_on: x.new_values.is_on, off_reason: x.new_values.off_reason ?? null })).slice(0, 20);
   send(res, {
     campaign: row, website: websiteSummary(w, states), buyer, missing: missing || [], checklist: checklist || [], plan,
-    company: { mode: row.company_mode, ai_name: companyName, company: company[0] || null, website_mode: buyer?.texting_company_mode || null, website_name: buyer?.company_name || '' },
+    company: { mode: row.company_mode, ai_name: companyName, company: company[0] || null, website_mode: w?.texting_company_mode || buyer?.texting_company_mode || null, website_name: (w?.texting_company_mode === 'custom' ? w.texting_company_name : '') || buyer?.company_name || '' },
     lists: lists.map((l) => ({ ...l, last_upload: lastUpload[l.list_id] || null })), allLists, booking: booking[0] || null,
     scripts, sheets, inventory: inv[0] || null, onOffHistory,
   });
