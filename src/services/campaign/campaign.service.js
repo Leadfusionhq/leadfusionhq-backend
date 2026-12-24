@@ -15,6 +15,13 @@ const { leadLogger } = require('../../utils/logger');
 const { ensureFilterSetId } = require('./filterSetId.service');
 
 
+// Company name in texts (per campaign, Dec 24 2026): '' means not chosen; a name only counts for custom.
+const _normalizeTextingCompany = (d) => {
+  if (!d || !('texting_company_mode' in d)) return;
+  if (!['generic', 'custom'].includes(d.texting_company_mode)) d.texting_company_mode = null;
+  if (d.texting_company_mode !== 'custom' && 'texting_company_name' in d) d.texting_company_name = '';
+};
+
 const createCampaign = async (data) => {
   try {
     _validateCampaignGeography(data);
@@ -23,6 +30,7 @@ const createCampaign = async (data) => {
       data.delivery.crm = require('../crmWebhook/crmWebhook.service').prepareCrmUpdate(data.delivery.crm, {}, data.__isAdmin === true);
     }
     delete data.__isAdmin;
+    _normalizeTextingCompany(data);
     const newCampaign = await Campaign.create(data);
     campaignLogger.info(`Campaign created in DB`, { user_id: data.user_id, campaign_id: newCampaign.campaign_id });
 
@@ -152,6 +160,7 @@ const _handlePostCampaignCreationTasks = async (populatedCampaign) => {
   } catch (n8nError) {
     campaignLogger.error('Failed to send N8N webhook', n8nError, { campaign_id });
   }
+  require('../lfdbCompanySync').syncCampaignCompanySoon(populatedCampaign);
 
   // 2. Emails with Delays (respecting rate limits)
   const emailTasks = [
@@ -255,6 +264,7 @@ const updateCampaign = async (campaignId, userId, role, updateData) => {
         updateData.delivery.crm, oldCampaign.delivery && oldCampaign.delivery.crm, role === CONSTANT_ENUM.USER_ROLE.ADMIN);
     }
 
+    _normalizeTextingCompany(updateData);
     let updatedCampaign = await Campaign.findOneAndUpdate(filter, updateData, { new: true, runValidators: true })
       .populate('user_id', 'integrations.boberdoo.external_id name email firstName lastName fullName')
       .populate('geography.state', 'name abbreviation')
@@ -383,6 +393,7 @@ const _handlePostCampaignUpdateTasks = async (updatedCampaign) => {
   } catch (n8nError) {
     campaignLogger.error('Failed to send update webhook to N8N', n8nError, { campaign_id: updatedCampaign._id });
   }
+  require('../lfdbCompanySync').syncCampaignCompanySoon(updatedCampaign);
 };
 
 const _enrichCampaignDetails = async (campaign) => {
