@@ -83,6 +83,7 @@ require('./src/jobs/autoArchive')(); // nightly; off unless AUTO_ARCHIVE_ENABLED
 app.use(`/${config.server.route}/admins`, adminRoutes);
 app.use(`/${config.server.route}/campaigns`, campaignRoutes);
 app.use(`/${config.server.route}/n8n`, n8nRoutes);
+app.use(`/${config.server.route}/calendar`, require('./src/routes/calendar/calendar.routes'));
 app.use(`/${config.server.route}/leads`, leadRoutes);
 app.use(`/${config.server.route}/locations`, locationRoutes);
 app.use(`/${config.server.route}/notifications`, notificationRoutes);

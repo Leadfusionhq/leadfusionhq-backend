@@ -26,4 +26,7 @@ leadRouter.post(
     leadController.postLead
 );
 
+// Calendar connect: fresh access token for a campaign's connected calendar (booking app / n8n)
+leadRouter.get('/calendar/token', require('../../controllers/calendar/calendarConnect.controller').token);
+
 module.exports = leadRouter;

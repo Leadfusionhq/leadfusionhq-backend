@@ -30,6 +30,13 @@ campaignRouter.use(
 // CRM webhook: test (works before saving) and the campaign's last 20 deliveries (Dec 23 2026)
 campaignRouter.post('/crm-webhook/test', campaignController.testCrmWebhook);
 campaignRouter.get('/:campaignId/crm-webhook/deliveries', campaignController.crmDeliveries);
+// Calendar connect (Google / Calendly), one per campaign
+const calendarCtrl = require('../../controllers/calendar/calendarConnect.controller');
+campaignRouter.get('/:campaignId/calendar', calendarCtrl.status);
+campaignRouter.post('/:campaignId/calendar/connect', calendarCtrl.connect);
+campaignRouter.get('/:campaignId/calendar/choices', calendarCtrl.choices);
+campaignRouter.post('/:campaignId/calendar/choose', calendarCtrl.choose);
+campaignRouter.delete('/:campaignId/calendar', calendarCtrl.disconnect);
 
 campaignRouter.get(API.GET_ALL_CAMPAIGNS, campaignController.getCampaigns);
 
