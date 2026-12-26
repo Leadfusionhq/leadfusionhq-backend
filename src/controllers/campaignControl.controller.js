@@ -310,7 +310,7 @@ const sendivoNumbers = wrapAsync(async (req, res) => {
 });
 
 // ── Booking: one per campaign ──
-const BOOKING_FIELDS = ['booking_type', 'google_calendar', 'calendly_url', 'slot_minutes', 'timezone', 'booking_hours', 'close_first', 'post_to_buyer', 'post_to_pe_crm', 'no_answer_to', 'notes', 'buyer_id', 'is_active'];
+const BOOKING_FIELDS = ['meeting_mode', 'booking_type', 'google_calendar', 'calendly_url', 'slot_minutes', 'timezone', 'booking_hours', 'close_first', 'post_to_buyer', 'post_to_pe_crm', 'no_answer_to', 'notes', 'buyer_id', 'is_active'];
 const saveBooking = wrapAsync(async (req, res) => {
   const by = who(req);
   const c = code(req);
@@ -319,6 +319,15 @@ const saveBooking = wrapAsync(async (req, res) => {
   const patch = {};
   for (const f of BOOKING_FIELDS) if (Object.prototype.hasOwnProperty.call(b, f)) patch[f] = b[f] === '' ? null : b[f];
   if (patch.booking_type && !['handoff', 'buyer_direct', 'tech_visit'].includes(patch.booking_type)) bad('Booking type');
+  // How the buyer meets homeowners (Dec 26 2026): in person only (e.g. Scott), phone only (e.g. REA), or either.
+  if ('meeting_mode' in patch) { if (!['in_person', 'phone', 'either'].includes(patch.meeting_mode || '')) bad('How the buyer meets'); }
+  {
+    const [cur] = row.booking_setting_id ? await lfdb.select(`booking_settings?id=eq.${row.booking_setting_id}&select=meeting_mode,booking_type`, by) : [];
+    const mode = patch.meeting_mode || cur?.meeting_mode || 'either';
+    const type = patch.booking_type || cur?.booking_type;
+    if (mode === 'phone' && type === 'tech_visit') throw new ErrorHandler(400, 'This buyer only meets by phone, so the booking type cannot be an in-home visit');
+    if (mode === 'in_person' && type === 'buyer_direct') throw new ErrorHandler(400, 'This buyer only meets in person, so the booking type cannot be a call on the buyer\'s calendar');
+  }
   if (patch.slot_minutes != null) { patch.slot_minutes = Number(patch.slot_minutes); if (!(patch.slot_minutes >= 10 && patch.slot_minutes <= 240)) bad('Appointment length'); }
   if (patch.booking_hours && typeof patch.booking_hours !== 'object') bad('Hours');
   for (const f of ['close_first', 'post_to_buyer', 'post_to_pe_crm', 'is_active']) if (f in patch) patch[f] = !!patch[f];
