@@ -9,6 +9,7 @@ const Campaign = require('../models/campaign.model');
 const Lead = require('../models/lead.model');
 const { User } = require('../models/user.model');
 const State = require('../models/state.model');
+const calendarConnect = require('../services/calendarConnect/calendarConnect.service');
 
 const who = (req) => req.user?.name || req.user?.email || 'admin';
 const enc = encodeURIComponent;
@@ -167,6 +168,12 @@ const detail = wrapAsync(async (req, res) => {
   const states = w ? await stateNames(w.geography?.state) : [];
   const [buyerDb] = row.buyer_id ? await safe(lfdb.select(`buyers?id=eq.${row.buyer_id}&select=*`, by), []) : [];
   const buyer = await buyerInfo(w ? String(w.user_id) : buyerDb?.lf_user_id);
+  // A calendar connected on the website (campaign Delivery tab) fills this campaign's booking if it isn't there yet.
+  let calendar = await safe(calendarConnect.status(c, by), null);
+  if (calendar && calendar.status === 'connected') {
+    const [cur] = row.booking_setting_id ? await safe(lfdb.select(`booking_settings?id=eq.${row.booking_setting_id}&select=google_calendar,calendly_url`, by), []) : [];
+    if (await safe(calendarConnect.syncBooking(c, cur || null, by), false)) Object.assign(row, await loadCampaign(c, by));
+  }
   const [missing, checklist, plan, companyName, lists, allLists, booking, scripts, sheets, company, inv, onoff] = await Promise.all([
     safe(lfdb.rpc('campaign_missing_fields', { p_campaign: c }, by), []),
     safe(lfdb.rpc('campaign_checklist', { p_campaign: c }, by), []),
@@ -192,7 +199,7 @@ const detail = wrapAsync(async (req, res) => {
     campaign: row, website: websiteSummary(w, states), buyer, missing: missing || [], checklist: checklist || [], plan,
     company: { mode: row.company_mode, ai_name: companyName, company: company[0] || null, website_mode: w?.texting_company_mode || buyer?.texting_company_mode || null, website_name: (w?.texting_company_mode === 'custom' ? w.texting_company_name : '') || buyer?.company_name || '' },
     lists: lists.map((l) => ({ ...l, last_upload: lastUpload[l.list_id] || null })), allLists, booking: booking[0] || null,
-    scripts, sheets, inventory: inv[0] || null, onOffHistory,
+    scripts, sheets, inventory: inv[0] || null, onOffHistory, calendar,
   });
 });
 

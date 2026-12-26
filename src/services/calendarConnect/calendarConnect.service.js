@@ -224,6 +224,17 @@ async function disconnect(code, by) {
 
 async function status(code, by) { return view(await getRow(code, by)); }
 
+// Campaign Control: copy a connected calendar into the campaign's booking if it isn't there yet.
+// Covers campaigns that reached the texting database AFTER the buyer connected (the choose() mirror skipped them).
+async function syncBooking(code, booking, by) {
+  const row = await getRow(code, by);
+  if (!row || row.status !== 'connected') return false;
+  const want = row.provider === 'google' ? { google_calendar: row.calendar_id } : { calendly_url: row.scheduling_url || row.event_type_uri };
+  const k = Object.keys(want)[0];
+  if (!want[k] || (booking && booking[k] === want[k])) return false;
+  return mirrorToBooking(code, want, by);
+}
+
 // For the booking app / n8n: a usable access token + what to book into.
 async function tokenFor(code, by = 'booking') {
   const { row, token } = await accessToken(code, by);
@@ -231,4 +242,4 @@ async function tokenFor(code, by = 'booking') {
   return { provider: row.provider, access_token: token, expires_at: row.expires_at, calendar_id: row.calendar_id, event_type_uri: row.event_type_uri, scheduling_url: row.scheduling_url, account_email: row.account_email };
 }
 
-module.exports = { startUrl, finish, choices, choose, disconnect, status, tokenFor, SITE_URL, view, _seal: seal, _open: open };
+module.exports = { startUrl, finish, choices, choose, disconnect, status, syncBooking, tokenFor, SITE_URL, view, _seal: seal, _open: open };
