@@ -8,6 +8,8 @@ const mongoose = require('mongoose');
 const BoberDoService = require('../../services/boberdoo/boberdoo.service');
 const Lead = require('../../models/lead.model');
 const Transaction = require('../../models/transaction.model');
+// Loaded when used, so this file and the campaign model never import each other at startup
+const Campaign = { findById: (...a) => require('../../models/campaign.model').findById(...a), find: (...a) => require('../../models/campaign.model').find(...a) };
 
 // Create, Update, and Delete Webhook URLs
 // n8n webhook URLs: set in .env to point at the new n8n; the old srv941501 URLs are the fallback (Dec 23 2026)
@@ -58,6 +60,8 @@ const sendToN8nWebhook = async (campaignData) => {
     // ✅ Resolve user name
     let userName = '';
     let partnerId = '';
+    let buyerUserId = '';
+    let buyerEmail = '';
     const userVal = campaignData?.user_id;
     if (userVal) {
       if (typeof userVal === 'object') {
@@ -72,6 +76,8 @@ const sendToN8nWebhook = async (campaignData) => {
 
         // ✅ FIX
         partnerId = u?.integrations?.boberdoo?.external_id || '';
+        buyerUserId = u?._id ? String(u._id) : '';
+        buyerEmail = u?.email || '';
       } else {
         try {
           const userDoc = await User.findById(userVal).select('name fullName username firstName lastName email integrations');
@@ -85,6 +91,8 @@ const sendToN8nWebhook = async (campaignData) => {
               '';
             // ⬇️ Extract Partner ID
             partnerId = userDoc.integrations?.boberdoo?.external_id || '';
+            buyerUserId = String(userDoc._id);
+            buyerEmail = userDoc.email || '';
           }
         } catch (e) {
           console.error('User lookup failed:', e.message);
@@ -125,6 +133,12 @@ const sendToN8nWebhook = async (campaignData) => {
       company_mode: campaignData.texting_company_mode || null,
       company_name: campaignData.texting_company_mode === 'custom' ? (campaignData.texting_company_name || '') : '',
 
+      // Buyer + campaign record for the new database's Campaign Sync (Dec 25 2026)
+      user_id: buyerUserId || (userVal && typeof userVal !== 'object' ? String(userVal) : ''),
+      email: buyerEmail,
+      campaign_name: campaignData.name || '',
+      campaign_record_id: campaignData._id ? String(campaignData._id) : '',
+
     };
 
 
@@ -150,16 +164,50 @@ const sendToN8nWebhook = async (campaignData) => {
   }
 };
 
-const sendLowBalanceAlert = async ({ campaign_name, filter_set_id, partner_id, email, user_id, campaign_id }) => {
+// event: 'low_balance' (balance under the next lead's price), 'insufficient_funds' (a lead arrived and
+// the balance can't cover it), 'payment_failed' (a lead was saved UNPAID - the "below zero" case; the site
+// never lets balance itself go negative), 'manual' (admin button). Dec 25 2026.
+const sendLowBalanceAlert = async ({ campaign_name, filter_set_id, partner_id, email, user_id, campaign_id, event = 'low_balance', next_lead_cost = null }) => {
   try {
     const LOW_BALANCE_API = LOW_BALANCE_URL;
 
+    // Look up the CMP code and the buyer's money so n8n can act on the new database (keyed by CMP code)
+    let campaignCode = '';
+    let ownerId = user_id || null;
+    try {
+      if (campaign_id) {
+        const c = await Campaign.findById(campaign_id).select('campaign_id user_id').lean();
+        campaignCode = c?.campaign_id || '';
+        if (!ownerId && c?.user_id) ownerId = c.user_id;
+      }
+    } catch (e) { console.error('Low balance: campaign lookup failed:', e.message); }
+    let balance = null, refundMoney = null, amountOwed = null;
+    try {
+      if (ownerId) {
+        const o = await User.findById(ownerId).select('balance refundMoney pending_payment').lean();
+        if (o) {
+          balance = Number(o.balance || 0);
+          refundMoney = Number(o.refundMoney || 0);
+          amountOwed = Number(o.pending_payment?.amount || 0);
+        }
+      }
+    } catch (e) { console.error('Low balance: user lookup failed:', e.message); }
 
     const payload = {
+      event,
+      below_zero: event === 'payment_failed',
       campaign_name,
+      campaign_id: campaignCode,
+      campaign_record_id: campaign_id ? String(campaign_id) : '',
       filter_set_id,
       partner_id,
       email,
+      user_id: ownerId ? String(ownerId) : '',
+      balance,
+      refund_money: refundMoney,
+      available: balance === null ? null : balance + (refundMoney || 0),
+      next_lead_cost,
+      amount_owed: amountOwed,
       triggered_at: new Date().toISOString()
     };
 
@@ -171,13 +219,13 @@ const sendLowBalanceAlert = async ({ campaign_name, filter_set_id, partner_id, e
     });
     console.log("✅ Low Balance API Response:", resp.status);
     // ✅ STORE THE STOPPED CAMPAIGN INFO ON USER - DIRECT SAVE METHOD
-    if (user_id && filter_set_id) {
+    if (ownerId && filter_set_id) {
       try {
         // Fetch user directly
-        const userToUpdate = await User.findById(user_id);
+        const userToUpdate = await User.findById(ownerId);
 
         if (!userToUpdate) {
-          console.error("❌ User not found for stopped_campaigns update:", user_id);
+          console.error("❌ User not found for stopped_campaigns update:", ownerId);
           return { success: true }; // Webhook was successful, just DB update failed
         }
 
@@ -204,7 +252,7 @@ const sendLowBalanceAlert = async ({ campaign_name, filter_set_id, partner_id, e
           // Save directly
           await userToUpdate.save();
 
-          console.log("✅ Stored stopped campaign info for user:", user_id);
+          console.log("✅ Stored stopped campaign info for user:", ownerId);
           console.log("📋 stopped_campaigns now:", userToUpdate.stopped_campaigns);
         } else {
           console.log("ℹ️ Campaign already stopped, skipping:", filter_set_id);
@@ -224,6 +272,18 @@ const sendLowBalanceAlert = async ({ campaign_name, filter_set_id, partner_id, e
   }
 };
 
+
+// Mongo campaign _id -> CMP code, for the stopped campaigns list (Dec 25 2026)
+const cmpCodesFor = async (stopped) => {
+  const out = {};
+  try {
+    const ids = (stopped || []).map(sc => sc.campaign_id).filter(Boolean);
+    if (!ids.length) return out;
+    const rows = await Campaign.find({ _id: { $in: ids } }).select('campaign_id').lean();
+    rows.forEach(r => { out[String(r._id)] = r.campaign_id || ''; });
+  } catch (e) { console.error('Top-up: CMP code lookup failed:', e.message); }
+  return out;
+};
 
 const sendBalanceTopUpAlert = async ({ partner_id, email, amount, user_id }) => {
   try {
@@ -270,19 +330,23 @@ const sendBalanceTopUpAlert = async ({ partner_id, email, amount, user_id }) => 
     const BALANCE_TOP_UP_API = BALANCE_TOP_UP_URL;
 
     // ✅ BUILD PAYLOAD
+    const codes = await cmpCodesFor(stoppedCampaigns);
     const payload = {
       partner_id,
       email,
       amount,
       user_id: user_id?.toString(),
       topped_up_at: new Date().toISOString(),
+      new_balance: userDoc ? Number(userDoc.balance || 0) : null,
       stopped_campaigns: stoppedCampaigns.map(sc => ({
         campaign_name: sc.campaign_name,
         filter_set_id: sc.filter_set_id,
         campaign_id: sc.campaign_id?.toString(),
+        campaign_code: codes[sc.campaign_id?.toString()] || '',
         stopped_at: sc.stopped_at
       })),
-      filter_set_ids: stoppedCampaigns.map(sc => sc.filter_set_id).filter(Boolean)
+      filter_set_ids: stoppedCampaigns.map(sc => sc.filter_set_id).filter(Boolean),
+      campaign_codes: Object.values(codes).filter(Boolean)
     };
 
     console.log("📤 Sending BALANCE TOP-UP alert:", JSON.stringify(payload, null, 2));
@@ -344,10 +408,13 @@ const sendBalanceTopUpAlertByAdmin = async ({ partner_id, email, amount, user_id
     };
     // Same campaign list as the buyer top-up, so n8n knows what to restart (Dec 23 2026)
     if (user_id) {
-      const u = await User.findById(user_id).select('stopped_campaigns').lean();
+      const u = await User.findById(user_id).select('stopped_campaigns balance').lean();
       const sc = u?.stopped_campaigns || [];
-      payload.stopped_campaigns = sc.map(c => ({ campaign_name: c.campaign_name, filter_set_id: c.filter_set_id, campaign_id: c.campaign_id?.toString(), stopped_at: c.stopped_at }));
+      const codes = await cmpCodesFor(sc);
+      payload.new_balance = u ? Number(u.balance || 0) : null;
+      payload.stopped_campaigns = sc.map(c => ({ campaign_name: c.campaign_name, filter_set_id: c.filter_set_id, campaign_id: c.campaign_id?.toString(), campaign_code: codes[c.campaign_id?.toString()] || '', stopped_at: c.stopped_at }));
       payload.filter_set_ids = sc.map(c => c.filter_set_id).filter(Boolean);
+      payload.campaign_codes = Object.values(codes).filter(Boolean);
     }
 
     console.log("📤 Sending ADMIN BALANCE TOP-UP alert:", JSON.stringify(payload, null, 2));

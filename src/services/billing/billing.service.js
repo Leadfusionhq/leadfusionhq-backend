@@ -1207,7 +1207,8 @@ const handlePaymentFailure = async ({
         partner_id: owner.integrations?.boberdoo?.external_id || "",
         email: owner.email,
         user_id: owner._id,
-        campaign_id: campaign._id
+        campaign_id: campaign._id,
+        event: 'payment_failed'
       });
       logger.info?.('Stop webhook sent for payment failure');
     } catch (webhookErr) {
@@ -2050,7 +2051,9 @@ const checkAndSendLowBalanceAlerts = async ({ campaign, leadCost, remainingBalan
           partner_id: owner.integrations?.boberdoo?.external_id || "",
           email: owner.email,
           user_id: owner._id,
-          campaign_id: campaign._id
+          campaign_id: campaign._id,
+          event: 'low_balance',
+          next_lead_cost: leadCost
         });
 
         if (lowBalanceResp.success) {

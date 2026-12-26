@@ -645,7 +645,11 @@ const validatePrepaidCampaignBalance = async (campaign_id) => {
             campaign_name: campaign.name,
             filter_set_id: campaign.boberdoo_filter_set_id,
             partner_id: campaignUser.integrations?.boberdoo?.external_id || "",
-            email: campaignUser.email
+            email: campaignUser.email,
+            user_id: campaignUser._id,
+            campaign_id: campaign._id,
+            event: 'insufficient_funds',
+            next_lead_cost: leadCost
           });
 
 
