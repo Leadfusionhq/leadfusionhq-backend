@@ -151,7 +151,8 @@ const triggerLowBalanceWebhook = wrapAsync(async (req, res) => {
     user_id: user._id,
     campaign_name: 'Manual Admin Trigger',
     filter_set_id: filter_set_id_value,
-    campaign_id: null
+    campaign_id: null,
+    event: 'manual'
   });
 
   sendResponse(res, { result }, 'Low balance webhook triggered manually', 200);
