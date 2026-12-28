@@ -1439,6 +1439,19 @@ const postLead = wrapAsync(async (req, res) => {
     if (sourceCampaign) {
         leadData.filter_set_id = String(sourceCampaign);
         leadData.source_info = String(req.n8nApiKey.name || 'Lead source').slice(0, 200);
+        // Appointment time at the top of the notes, so the buyer's text and email show it.
+        const ap = leadData.appointment;
+        if (ap && ap.starts_at) {
+            const tz = ap.timezone || 'America/New_York';
+            const d = new Date(ap.starts_at);
+            let when = String(ap.starts_at);
+            if (!isNaN(d) && /(Z|[+-]\d{2}:?\d{2})$/i.test(String(ap.starts_at))) {
+                try { when = d.toLocaleString('en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }); } catch (e) { /* keep raw */ }
+            }
+            const kind = ap.type === 'phone' ? 'phone' : 'in-home';
+            const head = `APPOINTMENT: ${when}, ${kind}, set by ${req.n8nApiKey.name || 'lead source'}${ap.set_by ? ` (${ap.set_by})` : ''}.`;
+            leadData.note = `${head}${leadData.note ? ` ${leadData.note}` : ''}`.slice(0, 1000);
+        }
     } else if (!leadData.filter_set_id) {
         throw new ErrorHandler(400, 'filter_set_id is required');
     }
