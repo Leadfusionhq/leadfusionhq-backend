@@ -82,8 +82,8 @@ function dbCovers(r, st, zip) {
 // Why a campaign can't take the next lead, or null when it can.
 function fundsProblem(c) {
   const u = c.user_id || {};
-  const stopped = (u.stopped_campaigns || []).find((s) => String(s.campaign_id) === String(c._id));
-  if (stopped) return { reason: 'out_of_funds', detail: `stopped for ${stopped.reason === 'card_declined' ? 'a declined card' : 'low balance'}` };
+  // stopped_campaigns is NOT used: it's a note for n8n's balance stop/start and is only cleared on some top-up paths,
+  // so it can stay behind after the money is back (Dec 28 2026: Pro Energy NJ listed since Nov 30 with a $10,220 balance).
   if (u.payment_error) return { reason: 'out_of_funds', detail: `billing failed${u.last_payment_error_message ? `: ${String(u.last_payment_error_message).slice(0, 80)}` : ''}` };
   if (c.payment_type === 'prepaid') {
     const bal = Number(u.balance || 0);
@@ -107,7 +107,7 @@ const list = wrapAsync(async (req, res) => {
     Campaign.find({ lead_type: { $in: Object.keys(LEAD_TYPE_PRODUCT) } })
       .select('campaign_id name status lead_type payment_type bid_price geography user_id boberdoo_filter_set_id isArchived delivery.schedule.timezone')
       .populate('geography.state', 'abbreviation')
-      .populate('user_id', 'name email companyName balance payment_error last_payment_error_message stopped_campaigns')
+      .populate('user_id', 'name email companyName balance payment_error last_payment_error_message')
       .lean(),
   ]);
   const zipCountyId = zipRow ? zipRow.county : null;
