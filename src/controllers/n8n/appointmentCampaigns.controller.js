@@ -14,7 +14,9 @@ require('../../models/user.model.js'); // registers User for populate
 const lfdb = require('../../services/lfdb.service');
 
 const BY = 'booking app';
-const LEAD_TYPE_PRODUCT = { SOLAR_RESIDENTIAL: 'solar', BATTERY: 'battery' };
+// The campaign's Product on the website (Dec 28 2026): Solar, Battery, or Solar and Battery (takes both).
+const LEAD_TYPE_PRODUCT = { SOLAR_RESIDENTIAL: 'solar', BATTERY: 'battery', SOLAR_AND_BATTERY: 'solar_and_battery' };
+const takes = (prod, wanted) => prod === wanted || (prod === 'solar_and_battery' && (wanted === 'solar' || wanted === 'battery'));
 const enc = (v) => encodeURIComponent(String(v));
 // Main time zone of each state (Dec 28 2026: booking times are in the BUYER's local time).
 const STATE_TZ = {
@@ -119,10 +121,11 @@ const list = wrapAsync(async (req, res) => {
     const code = c.campaign_id;
     if (code) seen.add(code);
     const db = code ? byCode.get(code) : null;
-    // Campaign Control's product wins (e.g. a battery campaign still typed SOLAR_RESIDENTIAL on the website).
     if (c.isArchived) continue; // archived after 90 days idle (or by hand): old campaigns, not worth listing
-    const prod = (db && db.product_key) || LEAD_TYPE_PRODUCT[c.lead_type];
-    if (prod !== product) continue;
+    // What the buyer takes is the website's Product. Campaign Control's product_key is the TEXTING product
+    // (script, facts, enrollments) and can only hold one, so it is used only when the website still has no Product.
+    const prod = LEAD_TYPE_PRODUCT[c.lead_type] || (db && db.product_key);
+    if (!takes(prod, product)) continue;
     if (db && db.is_appointments === false) continue; // not set up for appointments
     if (!websiteCovers(c, st, zip, zipCountyId)) continue;
 
@@ -133,7 +136,7 @@ const list = wrapAsync(async (req, res) => {
       name: c.name,
       buyer_name: u.name || u.companyName || u.email || '',
       buyer_user_id: u._id ? String(u._id) : null,
-      product: prod,
+      product: prod, // solar | battery | solar_and_battery
       bid_price: Number(c.bid_price || 0),
     };
     let why = null;
