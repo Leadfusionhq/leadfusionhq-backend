@@ -1432,6 +1432,15 @@ const exportLeads = wrapAsync(async (req, res) => {
 const postLead = wrapAsync(async (req, res) => {
     const leadData = req.body;
 
+    // Key locked to one campaign (outside lead providers): refuse any other campaign, stamp the source.
+    const lock = req.n8nApiKey && req.n8nApiKey.filter_set_id;
+    if (lock) {
+        if (String(leadData.filter_set_id || '').trim() !== String(lock)) {
+            throw new ErrorHandler(403, `This API key can only post leads to filter_set_id ${lock}`);
+        }
+        leadData.source_info = String(req.n8nApiKey.name || 'Lead provider').slice(0, 200);
+    }
+
     // Process lead with Boberdoo filter_set_id
     const result = await LeadServices.processN8nLead(leadData);
 
