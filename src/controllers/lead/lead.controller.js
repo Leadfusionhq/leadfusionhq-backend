@@ -1453,6 +1453,14 @@ const postLead = wrapAsync(async (req, res) => {
         });
     }
 
+    // Lead source appointment (e.g. Ares): straight onto the campaign's connected calendar, no conflict check.
+    if (sourceCampaign && leadData.appointment && leadData.appointment.starts_at) {
+        const cal = await require('../../services/calendarConnect/sourceCalendar.service').bookSourceAppointment({
+            lead: result, leadData, sourceName: String(req.n8nApiKey.name || 'Lead source'),
+        });
+        if (!cal.booked) console.error(`Lead source ${req.n8nApiKey.name}: calendar not booked for ${result && result.lead_id}: ${cal.reason}`);
+    }
+
     // Send plain text message
     res.status(201).send('Lead received successfully');
 });
