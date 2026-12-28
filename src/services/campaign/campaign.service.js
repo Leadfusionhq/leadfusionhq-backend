@@ -700,9 +700,18 @@ const deleteCampaign = async (campaignId, userId, role) => {
       .lean();
 
     if (!campaign) throw new ErrorHandler(404, "Campaign not found or access denied");
+    // Dec 27 2026: only the owner or an admin may delete; buyers only when the campaign has no leads
+    const isAdminRole = role === CONSTANT_ENUM.USER_ROLE.ADMIN;
+    const ownerId = campaign.user_id && (campaign.user_id._id || campaign.user_id);
+    if (!isAdminRole && String(ownerId) !== String(userId)) {
+      throw new ErrorHandler(404, "Campaign not found or access denied");
+    }
 
     // Here we delete all leads associated with the campaign
     const leadCount = await Lead.countDocuments({ campaign_id: campaignId });
+    if (!isAdminRole && leadCount > 0) {
+      throw new ErrorHandler(400, `This campaign has ${leadCount} lead${leadCount === 1 ? '' : 's'}, so it can't be deleted. Pause it instead.`);
+    }
     if (leadCount > 0) {
       await Lead.deleteMany({ campaign_id: campaignId });
       console.log(`Deleted ${leadCount} lead(s) for campaign ${campaignId}`);
