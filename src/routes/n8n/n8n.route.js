@@ -26,6 +26,9 @@ leadRouter.post(
     leadController.postLead
 );
 
+// Booking app: appointment campaigns that cover a homeowner, highest bid first (Dec 28 2026)
+leadRouter.get('/appointment-campaigns', require('../../controllers/n8n/appointmentCampaigns.controller').list);
+
 // Calendar connect: fresh access token for a campaign's connected calendar (booking app / n8n)
 leadRouter.get('/calendar/token', require('../../controllers/calendar/calendarConnect.controller').token);
 
