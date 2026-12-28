@@ -16,6 +16,29 @@ const lfdb = require('../../services/lfdb.service');
 const BY = 'booking app';
 const LEAD_TYPE_PRODUCT = { SOLAR_RESIDENTIAL: 'solar', BATTERY: 'battery' };
 const enc = (v) => encodeURIComponent(String(v));
+// Main time zone of each state (Dec 28 2026: booking times are in the BUYER's local time).
+const STATE_TZ = {
+  CT: 'America/New_York', DE: 'America/New_York', DC: 'America/New_York', FL: 'America/New_York', GA: 'America/New_York', IN: 'America/New_York',
+  KY: 'America/New_York', ME: 'America/New_York', MD: 'America/New_York', MA: 'America/New_York', MI: 'America/New_York', NH: 'America/New_York',
+  NJ: 'America/New_York', NY: 'America/New_York', NC: 'America/New_York', OH: 'America/New_York', PA: 'America/New_York', RI: 'America/New_York',
+  SC: 'America/New_York', VT: 'America/New_York', VA: 'America/New_York', WV: 'America/New_York',
+  AL: 'America/Chicago', AR: 'America/Chicago', IL: 'America/Chicago', IA: 'America/Chicago', KS: 'America/Chicago', LA: 'America/Chicago',
+  MN: 'America/Chicago', MS: 'America/Chicago', MO: 'America/Chicago', NE: 'America/Chicago', ND: 'America/Chicago', OK: 'America/Chicago',
+  SD: 'America/Chicago', TN: 'America/Chicago', TX: 'America/Chicago', WI: 'America/Chicago',
+  AZ: 'America/Phoenix', CO: 'America/Denver', ID: 'America/Denver', MT: 'America/Denver', NM: 'America/Denver', UT: 'America/Denver', WY: 'America/Denver',
+  CA: 'America/Los_Angeles', NV: 'America/Los_Angeles', OR: 'America/Los_Angeles', WA: 'America/Los_Angeles',
+  AK: 'America/Anchorage', HI: 'Pacific/Honolulu',
+};
+// Buyer's local time zone: the website schedule's zone when it was changed from the Eastern default,
+// else the zone of the campaign's state(s) when they all share one, else the schedule's zone (default Eastern).
+function buyerTimezone(c, zipStateAbbr) {
+  const sched = c.delivery?.schedule?.timezone;
+  if (sched && sched !== 'America/New_York') return { tz: sched, source: 'website schedule' };
+  const states = (c.geography?.state || []).map((s) => s && s.abbreviation).filter(Boolean);
+  const zones = [...new Set((states.length ? states : [zipStateAbbr]).map((a) => STATE_TZ[a]).filter(Boolean))];
+  if (zones.length === 1) return { tz: zones[0], source: 'campaign state' };
+  return { tz: sched || 'America/New_York', source: 'website schedule' };
+}
 const money = (n) => `$${Number(n || 0).toFixed(2).replace(/\.00$/, '')}`;
 
 // Texting database rows (Campaign Control): product, appointment flag, time zone, deleted marker, area for deleted campaigns.
@@ -119,7 +142,7 @@ const list = wrapAsync(async (req, res) => {
     out.push({
       ...base,
       calendar_connected: code ? connected.has(code) : false,
-      timezone: (db && db.timezone) || c.delivery?.schedule?.timezone || 'America/New_York',
+      ...(() => { const t = buyerTimezone(c, st); return { timezone: t.tz, timezone_source: t.source }; })(),
     });
   }
 
