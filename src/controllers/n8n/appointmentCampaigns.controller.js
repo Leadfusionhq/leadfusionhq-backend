@@ -29,7 +29,7 @@ const STATE_TZ = {
   CA: 'America/Los_Angeles', NV: 'America/Los_Angeles', OR: 'America/Los_Angeles', WA: 'America/Los_Angeles',
   AK: 'America/Anchorage', HI: 'Pacific/Honolulu',
 };
-// Buyer's local time zone: the website schedule's zone when it was changed from the Eastern default,
+// Fallback when the campaign has no booking setting. Buyer's local time zone: the website schedule's zone when it was changed from the Eastern default,
 // else the zone of the campaign's state(s) when they all share one, else the schedule's zone (default Eastern).
 function buyerTimezone(c, zipStateAbbr) {
   const sched = c.delivery?.schedule?.timezone;
@@ -44,8 +44,11 @@ const money = (n) => `$${Number(n || 0).toFixed(2).replace(/\.00$/, '')}`;
 // Texting database rows (Campaign Control): product, appointment flag, time zone, deleted marker, area for deleted campaigns.
 async function dbRows() {
   try {
-    const rows = await lfdb.select('campaigns?select=campaign_code,name,product_key,is_appointments,timezone,off_reason,geo_mode,geo_states,geo_zips,bid_price,filter_set_id', BY);
+    const rows = await lfdb.select('campaigns?select=campaign_code,name,product_key,is_appointments,timezone,off_reason,geo_mode,geo_states,geo_zips,bid_price,filter_set_id,booking_setting_id', BY);
     const cals = await lfdb.select('calendar_connections?select=campaign_code,status', BY).catch(() => []);
+    const bookings = await lfdb.select('booking_settings?select=id,timezone', BY).catch(() => []);
+    const bookingTz = new Map((bookings || []).map((b) => [b.id, b.timezone]));
+    for (const r of rows || []) r.booking_timezone = r.booking_setting_id ? bookingTz.get(r.booking_setting_id) || null : null;
     const connected = new Set((cals || []).filter((c) => c.status === 'connected').map((c) => c.campaign_code));
     return { byCode: new Map((rows || []).map((r) => [r.campaign_code, r])), connected };
   } catch (e) {
@@ -142,7 +145,11 @@ const list = wrapAsync(async (req, res) => {
     out.push({
       ...base,
       calendar_connected: code ? connected.has(code) : false,
-      ...(() => { const t = buyerTimezone(c, st); return { timezone: t.tz, timezone_source: t.source }; })(),
+      // Buyer's local time: the campaign's booking setting (Campaign Control), not campaigns.timezone (texting send window).
+      ...(() => {
+        if (db && db.booking_timezone) return { booking_timezone: db.booking_timezone, timezone_source: 'booking setting' };
+        const t = buyerTimezone(c, st); return { booking_timezone: t.tz, timezone_source: t.source };
+      })(),
     });
   }
 
