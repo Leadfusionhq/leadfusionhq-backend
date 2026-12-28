@@ -6,6 +6,7 @@ const USER_ROLE = {
 const LEAD_TYPE = {
   SOLAR_RESIDENTIAL: 'SOLAR_RESIDENTIAL',
   BATTERY: 'BATTERY', // battery storage, separate from solar (Dec 26 2026)
+  SOLAR_AND_BATTERY: 'SOLAR_AND_BATTERY', // buyer takes both (Dec 28 2026)
   ROOFING: 'ROOFING',
   GUTTERS: 'GUTTERS',
   HVAC: 'HVAC',
@@ -14,6 +15,7 @@ const LEAD_TYPE = {
 
 const BOBERDOO_LEAD_TYPE_MAP = {
   SOLAR_RESIDENTIAL: 33,
+  SOLAR_AND_BATTERY: 33,
   ROOFING: 35,
   GUTTERS: 37,
   HVAC: 39,
