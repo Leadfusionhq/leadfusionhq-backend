@@ -206,9 +206,10 @@ const claim = (filter) => CrmDelivery.findOneAndUpdate(
 ).lean();
 
 // Called right after a lead is paid. Also used by the sweeper for leads paid by other routes.
-const deliverLead = async (leadId) => {
+const deliverLead = async (leadId, opts = {}) => {
   const lead = await Lead.findById(leadId).select('lead_id campaign_id user_id payment_status createdAt').lean();
-  if (!lead || lead.payment_status !== 'paid') return null;
+  // Unpaid leads are delivered too when the caller says so (failed charge never holds back delivery, Dec 28 2026).
+  if (!lead || (lead.payment_status !== 'paid' && !opts.allowUnpaid)) return null;
   const campaign = await Campaign.findById(lead.campaign_id).select('campaign_id user_id delivery').lean();
   const crm = campaign?.delivery?.crm;
   if (!campaign || !(campaign.delivery.method || []).includes('crm') || crm?.status !== 'active' || !crm.webhook_url) return null;
