@@ -25,6 +25,13 @@ const n8nApiKeySchema = new mongoose.Schema({
     last_used_at: {
         type: Date
     },
+    // Lead sources (Dec 28 2026): one key per outside source; name = the source. Set = every lead from this
+    // source goes to this campaign (filter set id), whatever the sender puts, stamped with the source name.
+    // Blank = n8n's own key: the sender picks the campaign.
+    filter_set_id: {
+        type: String,
+        default: null
+    },
     total_leads_received: {
         type: Number,
         default: 0

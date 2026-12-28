@@ -1432,6 +1432,17 @@ const exportLeads = wrapAsync(async (req, res) => {
 const postLead = wrapAsync(async (req, res) => {
     const leadData = req.body;
 
+    // Lead-source keys (Dec 28 2026): one key per outside source. The SOURCE decides where its leads go,
+    // not the sender: whatever filter_set_id they send is replaced by the source's campaign, and the lead
+    // is stamped with the source's name. Later routing changes (e.g. George's calendar) happen here, per key.
+    const sourceCampaign = req.n8nApiKey && req.n8nApiKey.filter_set_id;
+    if (sourceCampaign) {
+        leadData.filter_set_id = String(sourceCampaign);
+        leadData.source_info = String(req.n8nApiKey.name || 'Lead source').slice(0, 200);
+    } else if (!leadData.filter_set_id) {
+        throw new ErrorHandler(400, 'filter_set_id is required');
+    }
+
     // Process lead with Boberdoo filter_set_id
     const result = await LeadServices.processN8nLead(leadData);
 

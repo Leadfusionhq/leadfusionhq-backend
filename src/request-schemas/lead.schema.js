@@ -258,7 +258,8 @@ const approveReturnLead = {
 const postLead = {
     [Segments.BODY]: Joi.object({
         // ✅ Required: Boberdoo's filter_set_id (campaign identifier)
-        filter_set_id: Joi.string().required(),
+        // Optional for a lead-source key: the source's own campaign is used (Dec 28 2026). Required otherwise (checked in the controller).
+        filter_set_id: Joi.string().optional(),
         
         // Lead details
         first_name: Joi.string().min(1).max(50).required(),
