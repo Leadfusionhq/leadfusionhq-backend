@@ -31,7 +31,12 @@ function phoneFmt(p) {
 }
 
 function stateOf(a = {}) {
-  return String((a.state && (a.state.abbreviation || (typeof a.state === 'string' ? a.state : ''))) || a.state_code || '').toUpperCase().slice(0, 2);
+  const direct = (a.state && typeof a.state === 'object' && a.state.abbreviation) || a.state_code
+    || (typeof a.state === 'string' && /^[A-Za-z]{2}$/.test(a.state) ? a.state : '');
+  if (direct) return String(direct).toUpperCase();
+  // Saved leads keep the state as a reference; read it from the address line ("..., IL, 60010" / "... IL 60010").
+  const m = String(a.full_address || '').match(/[,\s]([A-Z]{2})[,\s]+\d{5}(?:-\d{4})?\s*(?:,\s*(?:USA|US|United States))?\s*$/);
+  return m ? m[1] : '';
 }
 
 // A start time with no offset is a wall-clock time in the homeowner's zone.
