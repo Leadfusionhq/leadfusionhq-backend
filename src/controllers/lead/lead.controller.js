@@ -1439,18 +1439,10 @@ const postLead = wrapAsync(async (req, res) => {
     if (sourceCampaign) {
         leadData.filter_set_id = String(sourceCampaign);
         leadData.source_info = String(req.n8nApiKey.name || 'Lead source').slice(0, 200);
-        // Appointment time at the top of the notes, so the buyer's text and email show it.
-        const ap = leadData.appointment;
-        if (ap && ap.starts_at) {
-            const tz = ap.timezone || 'America/New_York';
-            const d = new Date(ap.starts_at);
-            let when = String(ap.starts_at);
-            if (!isNaN(d) && /(Z|[+-]\d{2}:?\d{2})$/i.test(String(ap.starts_at))) {
-                try { when = d.toLocaleString('en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }); } catch (e) { /* keep raw */ }
-            }
-            const kind = ap.type === 'phone' ? 'phone' : 'in-home';
-            const head = `APPOINTMENT: ${when}, ${kind}, set by ${req.n8nApiKey.name || 'lead source'}${ap.set_by ? ` (${ap.set_by})` : ''}.`;
-            leadData.note = `${head}${leadData.note ? ` ${leadData.note}` : ''}`.slice(0, 1000);
+        // Dec 30 2026: the appointment time is no longer written into the notes; the email, text and
+        // calendar event show it in their own "When" line (utils/bookingMessage.js). Notes = the setter's note only.
+        if (leadData.appointment && leadData.appointment.starts_at && !leadData.appointment.set_by) {
+            leadData.appointment.set_by = String(req.n8nApiKey.name || 'Lead source');
         }
     } else if (!leadData.filter_set_id) {
         throw new ErrorHandler(400, 'filter_set_id is required');
@@ -1466,12 +1458,16 @@ const postLead = wrapAsync(async (req, res) => {
         });
     }
 
-    // Lead source appointment (e.g. Ares): straight onto the campaign's connected calendar, no conflict check.
-    if (sourceCampaign && leadData.appointment && leadData.appointment.starts_at) {
+    // Appointment → onto the campaign's connected calendar, no conflict check (Dec 28: lead sources like Ares).
+    // Dec 30 2026 (Brett): the website writes the event for EVERY posted appointment on a campaign with a connected
+    // calendar ([stated] Brett: live now; WEBSITE_WRITES_ALL_EVENTS=false turns it off). n8n and the booking app should stop writing their own.
+    // An appointment that already carries a calendar_event_id was written by its sender, so it is never written twice.
+    const apptIn = leadData.appointment;
+    if (apptIn && apptIn.starts_at && !apptIn.calendar_event_id && (sourceCampaign || process.env.WEBSITE_WRITES_ALL_EVENTS !== 'false')) {
         const cal = await require('../../services/calendarConnect/sourceCalendar.service').bookSourceAppointment({
-            lead: result, leadData, sourceName: String(req.n8nApiKey.name || 'Lead source'),
+            lead: result, leadData, sourceName: String((req.n8nApiKey && req.n8nApiKey.name) || apptIn.set_by || 'Lead Fusion'),
         });
-        if (!cal.booked) console.error(`Lead source ${req.n8nApiKey.name}: calendar not booked for ${result && result.lead_id}: ${cal.reason}`);
+        if (!cal.booked) console.error(`Calendar event (${(req.n8nApiKey && req.n8nApiKey.name) || 'n8n'}): not booked for ${result && result.lead_id}: ${cal.reason}`);
     }
 
     // Send plain text message
