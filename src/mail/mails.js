@@ -1252,7 +1252,7 @@ const sendTransactionEmail = async ({
   };
 
   if (receiptBuffer) {
-    payload.attachments = [{ filename: `receipt-${transactionId}.pdf`, content: receiptBuffer }];
+    payload.attachments = [{ filename: `receipt-${transactionId || Date.now()}.pdf`, content: receiptBuffer }];
   }
 
   if (bcc) {
