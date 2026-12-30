@@ -4,6 +4,9 @@
 const Campaign = require('../../models/campaign.model.js');
 const Lead = require('../../models/lead.model.js');
 const calendar = require('./calendarConnect.service');
+const User = require('../../models/user.model.js');
+const bookingMessage = require('../../utils/bookingMessage');
+const { formatFullAddress } = require('../../utils/address.utile');
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -19,8 +22,6 @@ function plusMinutes(startsAt, minutes) {
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5] + minutes, +(m[6] || 0)));
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
 }
-
-const cap = (s) => String(s || '').replace(/\b\w/g, (c) => c.toUpperCase());
 
 async function bookSourceAppointment({ lead, leadData, sourceName }) {
   const appt = leadData.appointment || {};
@@ -40,27 +41,22 @@ async function bookSourceAppointment({ lead, leadData, sourceName }) {
     const end = appt.ends_at || plusMinutes(appt.starts_at, 60);
     if (!end) return { booked: false, reason: `bad appointment time ${appt.starts_at}` };
 
-    const a = leadData.address || {};
-    const name = `${leadData.first_name || ''} ${leadData.last_name || ''}`.trim();
-    const type = appt.type === 'phone' ? 'Phone appointment' : 'In-home appointment';
-    const address = [a.street, a.city, `${a.state_code || ''} ${a.zip_code || ''}`.trim()].filter(Boolean).join(', ');
-    const lines = [
-      `${type} set by ${sourceName}${appt.set_by ? ` (${appt.set_by})` : ''}`,
-      `Phone: ${leadData.phone_number || ''}`,
-      leadData.email ? `Email: ${leadData.email}` : null,
-      `Address: ${address}`,
-      leadData.note ? `Notes: ${leadData.note}` : null,
-      lead && lead.lead_id ? `Lead Fusion lead: ${lead.lead_id}` : null,
-      leadData.external_lead_id ? `${sourceName} ID: ${leadData.external_lead_id}` : null,
-    ].filter(Boolean);
+    // Dec 30 2026: one format for email, text and calendar (utils/bookingMessage.js).
+    // Title = snapshot line + name (never a phone number, no date); body = the full block.
+    const saved = lead && lead._id ? await Lead.findById(lead._id).lean().catch(() => null) : null;
+    const camp = await Campaign.findOne({ campaign_id: code }).select('campaign_id name lead_type user_id delivery').lean();
+    const owner = camp ? await User.findById(camp.user_id).select('name fullName companyName').lean().catch(() => null) : null;
+    const msgLead = Object.assign({}, leadData, saved || {}, { appointment: Object.assign({}, (saved && saved.appointment) || {}, appt) });
+    const M = bookingMessage.build({ lead: msgLead, campaign: camp || {}, owner: owner || {} });
+    const address = (M.rows.find((r) => r[0] === 'Address') || [])[1] || '';
 
     const event = {
-      summary: `${name} — ${cap(leadData.product || 'solar')}`,
-      description: lines.join('\n'),
+      summary: M.calTitle,
+      description: M.calBody,
       start: { dateTime: appt.starts_at, timeZone: tz },
       end: { dateTime: end, timeZone: tz },
     };
-    if (appt.type !== 'phone' && address) event.location = address;
+    if (M.mode !== 'Remote' && address && address !== 'N/A') event.location = address;
 
     const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal.calendar_id)}/events`, {
       method: 'POST',
