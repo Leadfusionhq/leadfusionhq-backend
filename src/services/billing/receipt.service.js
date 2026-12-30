@@ -13,6 +13,12 @@ async function sendLeadPaymentReceipt({
 }) {
     try {
         billingLogger.info('DEBUG: Entering sendLeadPaymentReceipt (Decoupled Service)', { userId: user?._id, leadId: lead?.lead_id });
+        // Dec 30 2026 (Brett): buyers get ONE email per lead (New Lead), not a second Transaction Receipt.
+        // Low-balance and out-of-balance emails cover the money side. Set LEAD_RECEIPT_EMAILS=true to bring it back.
+        if (process.env.LEAD_RECEIPT_EMAILS !== 'true') {
+            billingLogger.info('Lead receipt email skipped (LEAD_RECEIPT_EMAILS is not true)', { leadId: lead?.lead_id });
+            return;
+        }
 
         const leadCost = lead.lead_cost || campaign.bid_price || 0;
         const leadName = `${lead.first_name} ${lead.last_name}`.trim();
@@ -27,7 +33,7 @@ async function sendLeadPaymentReceipt({
             campaignName: campaign.name,
             payment_type: campaign.payment_type,
             full_address: full_address,
-            transactionId: billingResult.gatewayTransactionId || billingResult.transactionId,
+            transactionId: billingResult.gatewayTransactionId || billingResult.transactionId || lead.lead_id,
             newBalance: billingResult.newBalance,
             amountFromBalance: billingResult.amountFromBalance,
             amountFromCard: billingResult.amountFromCard,
