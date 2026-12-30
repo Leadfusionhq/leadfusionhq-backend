@@ -209,10 +209,19 @@ async function choose(code, choiceId, by) {
   return { ...view(saved), mirrored_to_campaign_control: mirrored };
 }
 
-async function disconnect(code, by) {
+async function disconnect(code, by, opts = {}) {
   const row = await getRow(code, by);
   if (!row) return { connected: false };
-  try {
+  // Google cancels ALL of Lead Fusion's access to a Google account when any one of its tokens is revoked,
+  // so revoking here would also break every other campaign connected with the same account (Dec 30 2026:
+  // Illinois, PA/MA and two others broke this way). Only revoke when no other campaign uses this account.
+  let others = [];
+  if (row.account_email) {
+    others = await lfdb.select(`calendar_connections?provider=eq.${enc(row.provider)}&account_email=eq.${enc(row.account_email)}&campaign_code=neq.${enc(code)}&select=campaign_code`, by).catch(() => [{ campaign_code: '?' }]);
+  }
+  const revoke = !opts.keepGrant && others.length === 0;
+  console.log(`[CalendarConnect] Disconnect ${code} (${row.provider} ${row.account_email || '?'}) by ${by || '?'} at ${new Date().toISOString()}; ${revoke ? 'access revoked at provider' : `kept provider access (also used by ${others.map((o) => o.campaign_code).join(', ') || 'a deleted campaign'})`}`);
+  if (revoke) try {
     const t = open(row.refresh_token_enc) || open(row.access_token_enc);
     if (row.provider === 'google') await fetch(`https://oauth2.googleapis.com/revoke?token=${enc(t)}`, { method: 'POST' });
     else if (PROVIDERS.calendly.clientId()) await fetch('https://auth.calendly.com/oauth/revoke', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: PROVIDERS.calendly.clientId(), client_secret: PROVIDERS.calendly.secret(), token: t }).toString() });
@@ -235,6 +244,39 @@ async function syncBooking(code, booking, by) {
   return mirrorToBooking(code, want, by);
 }
 
+// Daily health check: forces a token refresh (a cached token can hide a revoked connection), then opens the
+// chosen calendar / Calendly user. Restores status 'connected' when a broken connection works again.
+async function checkConnection(code, by = 'calendar check') {
+  const row = await getRow(code, by);
+  if (!row) return { ok: false, error: 'No calendar connected' };
+  const P = provider(row.provider);
+  let token;
+  try {
+    const tok = await postForm(P.tokenUrl, { grant_type: 'refresh_token', refresh_token: open(row.refresh_token_enc), client_id: P.clientId(), client_secret: P.secret() });
+    token = tok.access_token;
+    const patch = { access_token_enc: seal(tok.access_token), expires_at: new Date(Date.now() + (Number(tok.expires_in) || 3600) * 1000 - 60000).toISOString() };
+    if (tok.refresh_token) patch.refresh_token_enc = seal(tok.refresh_token);
+    await lfdb.update(`calendar_connections?campaign_code=eq.${enc(code)}`, patch, by);
+  } catch (e) {
+    const msg = `Access lost: ${e.message}`.slice(0, 300);
+    await lfdb.update(`calendar_connections?campaign_code=eq.${enc(code)}`, { status: 'error', last_error: msg }, by).catch(() => {});
+    return { ok: false, error: msg, row };
+  }
+  const chosen = row.provider === 'google' ? row.calendar_id : row.event_type_uri;
+  if (!chosen) return { ok: false, error: 'Signed in, but no calendar has been chosen yet', row };
+  try {
+    if (row.provider === 'google') await getJson(`https://www.googleapis.com/calendar/v3/users/me/calendarList/${enc(row.calendar_id)}`, token);
+    else await getJson('https://api.calendly.com/users/me', token);
+  } catch (e) {
+    const msg = `Calendar not reachable: ${e.message}`.slice(0, 300);
+    await lfdb.update(`calendar_connections?campaign_code=eq.${enc(code)}`, { status: 'error', last_error: msg }, by).catch(() => {});
+    return { ok: false, error: msg, row };
+  }
+  const was = row.status;
+  if (was !== 'connected' || row.last_error) await lfdb.update(`calendar_connections?campaign_code=eq.${enc(code)}`, { status: 'connected', last_error: null }, by).catch(() => {});
+  return { ok: true, fixed: was !== 'connected', row };
+}
+
 // For the booking app / n8n: a usable access token + what to book into.
 async function tokenFor(code, by = 'booking') {
   const { row, token } = await accessToken(code, by);
@@ -242,4 +284,4 @@ async function tokenFor(code, by = 'booking') {
   return { provider: row.provider, access_token: token, expires_at: row.expires_at, calendar_id: row.calendar_id, event_type_uri: row.event_type_uri, scheduling_url: row.scheduling_url, account_email: row.account_email };
 }
 
-module.exports = { startUrl, finish, choices, choose, disconnect, status, syncBooking, tokenFor, SITE_URL, view, _seal: seal, _open: open };
+module.exports = { startUrl, finish, choices, choose, disconnect, status, syncBooking, tokenFor, checkConnection, getRow, SITE_URL, view, _seal: seal, _open: open };
