@@ -11,6 +11,7 @@ router.use(checkAuth, authorizedRoles([CONSTANT_ENUM.USER_ROLE.ADMIN, CONSTANT_E
 
 // Campaign Control
 const CC = require('../controllers/campaignControl.controller');
+router.get('/outreach-snapshot', require('../controllers/outreachSnapshot.controller').snapshot); // admin dashboard snapshot
 router.get('/cc/overview', CC.overview);
 router.get('/cc/appointments', CC.appointmentsToday);
 router.get('/cc/sendivo-numbers', CC.sendivoNumbers);
