@@ -80,6 +80,7 @@ app.use(`/${config.server.route}/users`, userRoutes);
 app.use(`/${config.server.route}/invites`, inviteRoutes);
 app.use(`/${config.server.route}/archive`, archiveRoutes);
 require('./src/jobs/autoArchive')(); // nightly; off unless AUTO_ARCHIVE_ENABLED=true
+require('./src/jobs/calendarHealthCheck')(); // daily 6:12 AM ET calendar check + summary email
 app.use(`/${config.server.route}/admins`, adminRoutes);
 app.use(`/${config.server.route}/campaigns`, campaignRoutes);
 app.use(`/${config.server.route}/n8n`, n8nRoutes);
