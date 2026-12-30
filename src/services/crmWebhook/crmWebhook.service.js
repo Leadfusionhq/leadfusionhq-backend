@@ -75,6 +75,7 @@ const checkUrl = async (raw) => {
 };
 
 // ---------- payload ----------
+const PRODUCT_OF_TYPE = { SOLAR_RESIDENTIAL: 'solar', BATTERY: 'battery', SOLAR_AND_BATTERY: 'solar_and_battery' };
 const buildPayload = (lead, campaign, owner, { test = false } = {}) => {
   const a = lead.address || {};
   const payload = {
@@ -92,10 +93,19 @@ const buildPayload = (lead, campaign, owner, { test = false } = {}) => {
     city: a.city || '',
     state: (a.state && a.state.abbreviation) || a.state_code || '',
     zip_code: a.zip_code || '',
-    product: lead.product || null,
+    product: lead.product || PRODUCT_OF_TYPE[campaign.lead_type] || null,
     note: lead.note || '',
   };
-  if (lead.appointment && lead.appointment.starts_at) payload.appointment = lead.appointment;
+  // Dec 30 2026 (Brett): send the same kinds of data the booking app sends, for every lead, however it came in.
+  payload.full_name = `${payload.first_name} ${payload.last_name}`.trim();
+  const ap = lead.appointment && lead.appointment.starts_at ? lead.appointment : null;
+  payload.lead_type = ap ? 'appointment' : 'lead';
+  if (ap) {
+    payload.appointment = ap;
+    payload.appointment_type = /home|person|visit/i.test(String(ap.type || '')) ? 'in_person' : 'remote';
+    payload.set_by = ap.set_by || null;
+    payload.set_by_role = ap.set_by_role || null;
+  }
   if (campaign.delivery?.crm?.internal && lead.extras) payload.extras = lead.extras;
   return payload;
 };
