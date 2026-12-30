@@ -1306,6 +1306,13 @@ const sendN8NLeadNotifications = async (lead, campaign, billingResult, leadCost 
 
     const tasks = [];
 
+    // Dec 30 2026: one booking message format for email, text and calendar (utils/bookingMessage.js).
+    const MSG = require("../../utils/bookingMessage.js").build({
+      lead: lead.toObject ? lead.toObject() : lead,
+      campaign: campaign.toObject ? campaign.toObject() : campaign,
+      owner: campaignOwner.toObject ? campaignOwner.toObject() : campaignOwner,
+    });
+
     // 1. Email to User
     if (
       campaign?.delivery?.method?.includes("email") &&
@@ -1327,7 +1334,8 @@ const sendN8NLeadNotifications = async (lead, campaign, billingResult, leadCost 
               note: lead.note ?? "",
             },
             realleadId: lead._id,
-            subject: `Lead Fusion - New Lead`,
+            subject: MSG.subject,
+            message: MSG,
           });
           leadLogger.info("Boberdo lead assignment email sent successfully", {
             ...logMeta,
@@ -1487,8 +1495,8 @@ const sendN8NLeadNotifications = async (lead, campaign, billingResult, leadCost 
           const campaignName = campaign?.name || "N/A";
           const notes = lead.note || "No notes provided";
 
-          // Full notes are sent; trimmed only if the SMS would exceed the provider limit.
-          const smsMessage = buildSmsWithNotes(
+          // Dec 30 2026 format: snapshot line, Who / Phone / When / Where, then the link (no notes).
+          const smsMessage = MSG.sms || buildSmsWithNotes(
             (noteText) => `New Lead Assigned
 
 Name: ${fullName}
