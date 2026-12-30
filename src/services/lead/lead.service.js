@@ -1246,6 +1246,15 @@ const processN8nLead = async (leadData) => {
         leadData: populatedLead,
         logger: billingLogger
       });
+
+      // Brett, Dec 28 2026: a failed charge never holds back delivery. Today's leads and appointments still go
+      // to the buyer (text, email, CRM); the stop only affects new work the next day. Unpaid = pending_payment above.
+      await sendN8NLeadNotifications(populatedLead, campaign, billingResult, leadCost)
+        .catch(err => console.error('Failed to send notifications for unpaid lead:', err));
+      setImmediate(() => {
+        require('../crmWebhook/crmWebhook.service').deliverLead(createdLead._id, { allowUnpaid: true })
+          .catch(err => leadLogger.error('CRM webhook enqueue failed (unpaid lead)', err, { lead_id: createdLead.lead_id }));
+      });
     }
 
     return populatedLead;
@@ -1404,7 +1413,8 @@ const sendN8NLeadNotifications = async (lead, campaign, billingResult, leadCost 
       }
     });
 
-    tasks.push(async () => {
+    // Receipt only when the charge went through (unpaid leads are still delivered, Dec 28 2026).
+    if (billingResult && billingResult.success) tasks.push(async () => {
       try {
         // Additional validation before sending receipt
         if (!campaignOwner.email) {
