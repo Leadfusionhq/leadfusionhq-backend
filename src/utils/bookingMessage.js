@@ -130,4 +130,37 @@ function build({ lead = {}, campaign = {}, owner = {} }) {
   return { snapshot, mode, product, state: st, tz, name, rows, links, subject, sms, calTitle, calBody, isAppointment: !!appt };
 }
 
-module.exports = { build, phoneFmt, zoneForState };
+
+// Stopgap (Dec 30 2026, Brett): n8n "LF – Booking & Close" still sends AI bookings with the time only as a sentence
+// at the start of the note: "Fri, 1/1, 9:00 AM CST (Brett Cooper - Illinois Campaign call). Solar: no. ...".
+// Read it into a real appointment and strip it from the note. Returns null when the note has no such sentence.
+const ABBR_TZ = { EST: 'America/New_York', EDT: 'America/New_York', CST: 'America/Chicago', CDT: 'America/Chicago', MST: 'America/Denver', MDT: 'America/Denver', PST: 'America/Los_Angeles', PDT: 'America/Los_Angeles', AKST: 'America/Anchorage', AKDT: 'America/Anchorage', HST: 'Pacific/Honolulu' };
+function isoWithOffset(y, mo, d, h, mi, tz) {
+  const dt = toDate(`${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}T${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`, tz);
+  if (!dt) return null;
+  const off = (dt.toLocaleString('en-US', { timeZone: tz, timeZoneName: 'shortOffset' }).match(/GMT([+-])(\d+)(?::(\d+))?/) || [0, '-', '5', '0']);
+  const oh = String(off[2]).padStart(2, '0'), om = String(off[3] || '0').padStart(2, '0');
+  return { iso: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}T${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}:00${off[1]}${oh}:${om}`, date: dt };
+}
+function parseN8nNote(note, now = new Date()) {
+  const m = String(note || '').match(/^\s*(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s+(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?,?\s+(\d{1,2}):(\d{2})\s*([AaPp][Mm])\s+([A-Z]{2,4})\s*(?:\(([^)]*)\))?\.?\s*/);
+  if (!m) return null;
+  const tz = ABBR_TZ[m[7]];
+  if (!tz) return null;
+  let h = Number(m[4]) % 12; if (/p/i.test(m[6])) h += 12;
+  const mo = Number(m[1]), d = Number(m[2]), mi = Number(m[5]);
+  let y = m[3] ? Number(m[3].length === 2 ? '20' + m[3] : m[3]) : now.getUTCFullYear();
+  let t = isoWithOffset(y, mo, d, h, mi, tz);
+  // No year in the note: a date more than a week in the past means next year (e.g. "1/1" written on Dec 30).
+  if (!m[3] && t && t.date.getTime() < now.getTime() - 7 * 86400000) t = isoWithOffset(y + 1, mo, d, h, mi, tz);
+  if (!t) return null;
+  const ctx = String(m[8] || '').toLowerCase();
+  const end = new Date(t.date.getTime() + 30 * 60000);
+  const endIso = isoWithOffset(...(() => { const p = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(end).reduce((a, x) => (a[x.type] = x.value, a), {}); return [Number(p.year), Number(p.month), Number(p.day), Number(p.hour), Number(p.minute), tz]; })());
+  return {
+    appointment: { starts_at: t.iso, ends_at: endIso ? endIso.iso : null, timezone: tz, type: /visit|home|person/.test(ctx) ? 'in_home' : 'remote', set_by: 'AI', set_by_role: 'ai' },
+    note: String(note).slice(m[0].length).trim(),
+  };
+}
+
+module.exports = { build, phoneFmt, zoneForState, parseN8nNote };
