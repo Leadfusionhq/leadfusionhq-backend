@@ -1456,6 +1456,24 @@ const postLead = wrapAsync(async (req, res) => {
         if (parsed) { leadData.appointment = parsed.appointment; leadData.note = parsed.note; }
     }
 
+    // One lead per sale (Dec 30 2026): same booking_id on the same campaign = update the lead already sold,
+    // no new lead, no charge; the buyer's CRM gets the same lead_id again with the new details.
+    const sameSale = await require('../../services/lead/leadUpdate.service').findSameSale(leadData);
+    if (sameSale) {
+        const upd = await require('../../services/lead/leadUpdate.service').applyUpdate(sameSale, leadData);
+        if (upd.changed.length) {
+            if (upd.moved && upd.lead.appointment && upd.lead.appointment.starts_at) {
+                const cal = await require('../../services/calendarConnect/sourceCalendar.service').bookSourceAppointment({
+                    lead: upd.lead, leadData: Object.assign({}, leadData, { appointment: upd.lead.appointment }),
+                    sourceName: String((req.n8nApiKey && req.n8nApiKey.name) || upd.lead.appointment.set_by || 'Lead Fusion'),
+                });
+                if (!cal.booked && cal.reason !== 'event written by sender') console.error(`Calendar update for ${upd.lead.lead_id}: ${cal.reason}`);
+            }
+            await require('../../services/crmWebhook/crmWebhook.service').redeliverLead(upd.lead._id).catch((e) => console.error('CRM redeliver failed', e.message));
+        }
+        return res.status(200).send(`Lead updated (${upd.lead.lead_id})`);
+    }
+
     // Process lead with Boberdoo filter_set_id
     const result = await LeadServices.processN8nLead(leadData);
 
