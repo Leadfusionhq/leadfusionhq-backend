@@ -101,7 +101,10 @@ const buildPayload = (lead, campaign, owner, { test = false } = {}) => {
   const ap = lead.appointment && lead.appointment.starts_at ? lead.appointment : null;
   payload.lead_type = ap ? 'appointment' : 'lead';
   if (ap) {
-    payload.appointment = ap;
+    // booking_id identifies the appointment in the buyer's CRM and stays the same across reschedules;
+    // a booking that arrived without one uses the lead id (one appointment per sale).
+    const { event_by_website, ...apOut } = ap;
+    payload.appointment = Object.assign({}, apOut, { booking_id: ap.booking_id != null && String(ap.booking_id) !== '' ? String(ap.booking_id) : lead.lead_id });
     payload.appointment_type = /home|person|visit/i.test(String(ap.type || '')) ? 'in_person' : 'remote';
     payload.set_by = ap.set_by || null;
     payload.set_by_role = ap.set_by_role || null;
@@ -244,6 +247,17 @@ const resend = async (deliveryId, by) => {
   return attempt(row);
 };
 
+// A sold lead changed (same booking_id posted again): send it again under the same lead_id.
+const redeliverLead = async (leadId) => {
+  const row = await CrmDelivery.findOne({ lead: leadId, test: false }).select('_id status').lean();
+  if (!row) return deliverLead(leadId, { allowUnpaid: true });
+  // Mid-send: wait for that send to finish, then send the new details.
+  for (let i = 0; i < 10 && (await CrmDelivery.findById(row._id).select('status').lean())?.status === 'sending'; i++) await new Promise((r) => setTimeout(r, 2000));
+  await CrmDelivery.updateOne({ _id: row._id, status: { $ne: 'sending' } }, { $set: { attempts: 0, resent_by: 'update', status: 'retrying', next_attempt_at: new Date() } });
+  const claimed = await claim({ _id: row._id, test: false });
+  return claimed ? attempt(claimed) : null;
+};
+
 // ---------- background sweeper (every minute) ----------
 let running = false;
 const sweep = async () => {
@@ -285,5 +299,5 @@ const startWorker = () => {
 
 module.exports = {
   MASK, maskValue, isMasked, maskCampaign, maskDeep, prepareCrmUpdate, checkUrl,
-  buildPayload, samplePayload, send, testWebhook, deliverLead, resend, sweep, startWorker, RETRY_MINUTES,
+  buildPayload, samplePayload, send, testWebhook, deliverLead, redeliverLead, resend, sweep, startWorker, RETRY_MINUTES,
 };

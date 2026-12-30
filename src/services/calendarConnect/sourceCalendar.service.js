@@ -58,8 +58,12 @@ async function bookSourceAppointment({ lead, leadData, sourceName }) {
     };
     if (M.mode !== 'Remote' && address && address !== 'N/A') event.location = address;
 
-    const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal.calendar_id)}/events`, {
-      method: 'POST',
+    // Update of a sale (same booking_id): move the event the website wrote; an event the sender wrote is left alone.
+    const prev = (saved && saved.appointment) || {};
+    const patchId = prev.calendar_event_id && prev.event_by_website ? prev.calendar_event_id : null;
+    if (prev.calendar_event_id && !prev.event_by_website) return { booked: false, reason: 'event written by sender' };
+    const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal.calendar_id)}/events${patchId ? '/' + encodeURIComponent(patchId) : ''}`, {
+      method: patchId ? 'PATCH' : 'POST',
       headers: { Authorization: `Bearer ${cal.access_token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(event),
     });
@@ -67,7 +71,7 @@ async function bookSourceAppointment({ lead, leadData, sourceName }) {
     if (!r.ok) return { booked: false, reason: `Google ${r.status}: ${(body.error && body.error.message) || 'error'}` };
 
     if (lead && lead._id) {
-      await Lead.updateOne({ _id: lead._id }, { $set: { 'appointment.calendar_event_id': body.id } }).catch(() => {});
+      await Lead.updateOne({ _id: lead._id }, { $set: { 'appointment.calendar_event_id': body.id, 'appointment.event_by_website': true } }).catch(() => {});
     }
     return { booked: true, event_id: body.id, calendar: cal.calendar_id, campaign_code: code };
   } catch (e) {
