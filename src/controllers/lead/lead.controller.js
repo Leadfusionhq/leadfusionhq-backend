@@ -1448,6 +1448,14 @@ const postLead = wrapAsync(async (req, res) => {
         throw new ErrorHandler(400, 'filter_set_id is required');
     }
 
+    // Stopgap (Dec 30 2026, Brett "yes"): n8n's AI bookings arrive with the time only as a sentence at the start of the
+    // note ("Fri, 1/1, 9:00 AM CST (… call). Solar: no. …"). Read it into a real appointment (set by AI) and take it out
+    // of the note, so the email, text, calendar event and buyer CRM all get the appointment. A real appointment wins.
+    if (!sourceCampaign && !(leadData.appointment && leadData.appointment.starts_at)) {
+        const parsed = require('../../utils/bookingMessage').parseN8nNote(leadData.note);
+        if (parsed) { leadData.appointment = parsed.appointment; leadData.note = parsed.note; }
+    }
+
     // Process lead with Boberdoo filter_set_id
     const result = await LeadServices.processN8nLead(leadData);
 
