@@ -93,7 +93,6 @@ const buildPayload = (lead, campaign, owner, { test = false } = {}) => {
     state: (a.state && a.state.abbreviation) || a.state_code || '',
     zip_code: a.zip_code || '',
     product: lead.product || null,
-    source: lead.boberdo_metadata?.source_campaign || lead.source || null,
     note: lead.note || '',
   };
   if (lead.appointment && lead.appointment.starts_at) payload.appointment = lead.appointment;
@@ -105,7 +104,7 @@ const samplePayload = (campaign, owner) => buildPayload({
   lead_id: 'LED-TEST1',
   first_name: 'John', last_name: 'Doe', email: 'john@example.com', phone_number: '+15551234567',
   address: { street: '123 Main St', city: 'Anytown', state: { abbreviation: 'NJ' }, zip_code: '08000' },
-  product: 'solar', source: 'DM', note: 'Test lead from Lead Fusion. Nothing was charged.',
+  product: 'solar', note: 'Test lead from Lead Fusion. Nothing was charged.',
   boberdo_metadata: { source_campaign: 'DM' },
   appointment: {
     starts_at: new Date(Date.now() + 86400000).toISOString(), ends_at: new Date(Date.now() + 90000000).toISOString(),
