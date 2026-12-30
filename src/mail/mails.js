@@ -281,7 +281,7 @@ const sendTestMail = async (toEmail) => {
   }
 };
 
-const sendLeadAssignEmail = async ({ to, name, leadName, assignedBy, leadDetailsUrl, campaignName, leadData, realleadId, subject }) => {
+const sendLeadAssignEmail = async ({ to, name, leadName, assignedBy, leadDetailsUrl, campaignName, leadData, realleadId, subject, message }) => {
 
   const recipients = Array.isArray(to)
     ? to
@@ -340,7 +340,7 @@ const sendLeadAssignEmail = async ({ to, name, leadName, assignedBy, leadDetails
   const leadDetailsLink = `https://www.leadfusionhq.com/dashboard/leads/${realleadId}`;
 
   // ✅ Gmail-style table layout - everything left-aligned
-  const mainText = `
+  let mainText = `
     <div style="max-width: 600px; margin: 0; padding: 0;">
       <table cellpadding="0" cellspacing="0" border="0" style="width: 100%; font-family: Arial, sans-serif; font-size: 14px; border: 1px solid #ddd; border-radius: 4px; background: #fff;">
         <tr>
@@ -434,8 +434,22 @@ const sendLeadAssignEmail = async ({ to, name, leadName, assignedBy, leadDetails
     </div>
   `;
 
+  // Dec 30 2026: one booking message format (utils/bookingMessage.js): Who, Phone, Address, When, Where,
+  // Product, Set by, Buyer, Notes, Links. The data source is never shown to the buyer.
+  if (message && Array.isArray(message.rows)) {
+    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const cell = (k, v) => `<tr><td style="padding:5px 12px 5px 0;vertical-align:top;width:90px;color:#555;"><strong>${esc(k)}</strong></td><td style="padding:5px 0;vertical-align:top;color:#333;">${v}</td></tr>`;
+    const rowsHtml = message.rows.map(([k, v]) => {
+      if (k === 'Phone') return cell(k, `<a href="tel:${esc(String(v).replace(/[^+\d]/g, ''))}" style="color:#000;text-decoration:none;">${esc(v)}</a>`);
+      if (k === 'Address') return cell(k, makeAddressLink(v));
+      return cell(k, esc(v));
+    }).join('');
+    const linksHtml = (message.links || []).map((l) => `<a href="${esc(l.url)}" style="color:#1a56db;">${esc(l.label)}</a>`).join(' &middot; ');
+    mainText = `<div style="max-width:600px;margin:0;padding:0;font-family:Arial,sans-serif;font-size:14px;"><div style="font-size:18px;font-weight:bold;color:#111;margin:0 0 10px 0;">${esc(message.snapshot)}</div><table cellpadding="0" cellspacing="0" border="0" style="width:100%;border:1px solid #ddd;border-radius:4px;padding:12px;"><tr><td style="padding:12px;"><table cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">${rowsHtml}${linksHtml ? cell('Links', linksHtml) : ''}</table></td></tr></table></div>`;
+  }
+
   const html = createEmailTemplate({
-    title: 'Lead Fusion - New Lead',
+    title: (message && message.snapshot) || 'Lead Fusion - New Lead',
     mainText: mainText,
   });
 
