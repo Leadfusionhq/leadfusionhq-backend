@@ -96,6 +96,10 @@ const buildPayload = (lead, campaign, owner, { test = false } = {}) => {
     product: lead.product || PRODUCT_OF_TYPE[campaign.lead_type] || null,
     note: lead.note || '',
   };
+  // Dec 30 2026 (Brett): the data source (list code, e.g. DM, LL_Aged) goes to buyers through the API only;
+  // email, text and calendar never show it. Internal placeholders are not sources.
+  const src = String((lead.boberdo_metadata && lead.boberdo_metadata.source_campaign) || lead.source_info || '').trim();
+  payload.source = src && !/^(boberdoo?|n8n|lead fusion)$/i.test(src) ? src : null;
   // Dec 30 2026 (Brett): send the same kinds of data the booking app sends, for every lead, however it came in.
   payload.full_name = `${payload.first_name} ${payload.last_name}`.trim();
   const ap = lead.appointment && lead.appointment.starts_at ? lead.appointment : null;
@@ -141,7 +145,13 @@ const send = async (crm, payload) => {
       responseType: 'text', transformResponse: (d) => d, maxContentLength: 1024 * 1024,
     });
     const text = typeof r.data === 'string' ? r.data : JSON.stringify(r.data);
-    return { ok: r.status >= 200 && r.status < 300, status_code: r.status, ms: Date.now() - t0, response: (text || '').slice(0, SNIPPET) };
+    let parsed = null; try { parsed = JSON.parse(text); } catch (_) {}
+    // A 2xx with ok:false (the CRM accepted it but failed on its side) is a failure; 4xx and retry:false won't pass on a retry.
+    const refused = !!(parsed && parsed.ok === false);
+    const ok = r.status >= 200 && r.status < 300 && !refused;
+    const noRetry = (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) || (parsed && parsed.retry === false);
+    return { ok, no_retry: !ok && !!noRetry, status_code: r.status, ms: Date.now() - t0, response: (text || '').slice(0, SNIPPET),
+      error: refused ? `CRM answered ok:false${parsed.error ? ' (' + String(parsed.error).slice(0, 200) + ')' : ''}` : undefined };
   } catch (e) {
     return { ok: false, status_code: null, ms: Date.now() - t0, error: e.code === 'ECONNABORTED' ? `No answer within ${TIMEOUT_MS / 1000} s` : (e.message || 'Network error') };
   }
@@ -189,7 +199,7 @@ const attempt = async (row) => {
     try { result = await send(crm, buildPayload(lead, campaign, owner)); } catch (e) { result = { ok: false, error: e.message }; }
   }
   const attempts = (row.attempts || 0) + 1;
-  const final = result.ok || attempts > RETRY_MINUTES.length || result.error === 'Lead or campaign no longer exists';
+  const final = result.ok || result.no_retry || attempts > RETRY_MINUTES.length || result.error === 'Lead or campaign no longer exists';
   const update = {
     $set: {
       status: result.ok ? 'success' : final ? 'failed' : 'retrying',
