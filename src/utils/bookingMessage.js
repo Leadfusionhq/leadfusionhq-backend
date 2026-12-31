@@ -115,15 +115,9 @@ function build({ lead = {}, campaign = {}, owner = {} }) {
   ].filter((r) => r && r[1]);
 
   const subject = [snapshot, name, when ? when.replace(/^(\w{3}), /, '$1 ') : null].filter(Boolean).join(' — ');
-  // Text: snapshot, Who / Phone / When / Where, then the link. Plain characters only (keeps it one cheap SMS type).
-  const sms = [
-    snapshot,
-    `Who: ${name}`,
-    `Phone: ${phoneFmt(lead.phone_number || lead.phone)}`,
-    appt && when ? `When: ${when}` : null,
-    appt && where ? `Where: ${where}` : (!appt && address && address !== 'N/A' ? `Address: ${address}` : null),
-    leadUrl,
-  ].filter(Boolean).join('\n');
+  // Dec 30 2026 (Brett): text, email and calendar carry the SAME information: the snapshot line, then every row
+  // (Who, Phone, Address, When, Where, Product, Set by, Buyer, Notes, Lead ID), then the links. Plain characters only.
+  const sms = [snapshot].concat(rows.map(([k, v]) => `${k}: ${v}`), links.map((l) => `${l.label}: ${l.url}`)).join('\n');
   const calTitle = `${snapshot} - ${name}`;
   const calBody = rows.map(([k, v]) => `${k}: ${v}`).concat(links.map((l) => `${l.label}: ${l.url}`)).join('\n');
 
