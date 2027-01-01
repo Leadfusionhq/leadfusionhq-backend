@@ -1456,6 +1456,16 @@ const postLead = wrapAsync(async (req, res) => {
         if (parsed) { leadData.appointment = parsed.appointment; leadData.note = parsed.note; }
     }
 
+    // Jan 1 2027 (Brett): a lead from n8n with no data source gets the homeowner's list from the Lead Fusion
+    // database (e.g. "DM"). It reaches buyer CRMs as `source` only; email, text and calendar never show it.
+    // A source the sender does send always wins.
+    if (!sourceCampaign && (!leadData.source_info || /^(n8n|lead fusion|boberdoo?)$/i.test(String(leadData.source_info).trim()))) {
+        const listSource = await require('../../services/lead/leadSource.service').findListSource({
+            phone: leadData.phone_number || leadData.phone, filterSetId: leadData.filter_set_id,
+        });
+        if (listSource) leadData.source_info = listSource;
+    }
+
     // One lead per sale (Dec 30 2026): same booking_id on the same campaign = update the lead already sold,
     // no new lead, no charge; the buyer's CRM gets the same lead_id again with the new details.
     const sameSale = await require('../../services/lead/leadUpdate.service').findSameSale(leadData);
